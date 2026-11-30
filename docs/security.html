@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfbfd">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0f14">
+  <title>Security · ECam</title>
+  <meta name="description" content="How ECam protects photos: who it defends against, what it does and doesn't protect, how it's built, and how it's tested.">
+  <link rel="canonical" href="https://encryptingcamera.com/security.html">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect class="bg" width="32" height="32" rx="8"/><path class="fg" d="M7 11.5h3.2l1.6-2.5h8.4l1.6 2.5H25a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 25 24H7a1.5 1.5 0 0 1-1.5-1.5V13A1.5 1.5 0 0 1 7 11.5z"/><circle class="fg" cx="16" cy="17.5" r="4.4"/><circle class="hole" cx="16" cy="16.6" r="1.3"/><path class="hole" d="M15.3 17.2h1.4l.5 2.6h-2.4z"/></svg>
+        ECam
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="./">Home</a>
+        <a href="guide.html">Guide</a>
+        <a href="security.html" aria-current="page">Security</a>
+        <a href="https://github.com/adcaudill/encryptingcamera">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap narrow">
+      <div class="page-head">
+        <p class="eyebrow">Security</p>
+        <h1>How ECam protects you</h1>
+        <p class="lead">ECam exists so that a phone that falls into the wrong hands holds nothing anyone can use. Here's who it defends against, exactly what it protects, where its limits are, and how we check that it works.</p>
+        <nav class="toc" aria-label="On this page">
+          <a href="#threats">Who it defends against</a>
+          <a href="#protects">What it protects</a>
+          <a href="#limits">Limits</a>
+          <a href="#design">How it's built</a>
+          <a href="#testing">How it's tested</a>
+          <a href="#reporting">Reporting a problem</a>
+        </nav>
+      </div>
+
+      <div class="prose">
+        <div class="callout" role="note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>
+          <p><strong>ECam hasn't had an independent security audit yet.</strong> Everything below describes how it's designed and tested, but please don't rely on it where your safety depends on it until it has been independently reviewed.</p>
+        </div>
+
+        <h2 id="threats">Who ECam defends against</h2>
+        <div class="grid grid-2">
+          <div class="card">
+            <h3>Someone searching your phone</h3>
+            <p class="muted">Border agents, police, or soldiers who unlock your phone, or force you to, and look through it.</p>
+          </div>
+          <div class="card">
+            <h3>A forensic examiner</h3>
+            <p class="muted">Someone using commercial extraction tools to copy everything on the phone and search it for caches, thumbnails, and leftovers.</p>
+          </div>
+          <div class="card">
+            <h3>Whoever carries your files</h3>
+            <p class="muted">A cloud provider, or a government compelling one, that can see the files you move off the phone.</p>
+          </div>
+          <div class="card">
+            <h3>Someone who swaps your key</h3>
+            <p class="muted">A person with brief access to your phone who replaces your key with theirs, so future photos are readable by them.</p>
+          </div>
+        </div>
+
+        <h2 id="protects">What ECam protects</h2>
+        <ul class="checklist yes">
+          <li><span><strong>Nothing unencrypted is stored on the phone.</strong> Photos are encrypted in memory the moment they're taken. There are no unencrypted files, thumbnails, caches, or previews, and the snapshot iOS takes for the app switcher shows only a lock screen.</span></li>
+          <li><span><strong>The phone can't decrypt.</strong> It only ever holds your public key. There's no private key on it to find, guess, or force you to reveal, so you can truthfully say you can't open the photos.</span></li>
+          <li><span><strong>Transfer doesn't need to be trusted.</strong> Photos stay encrypted whether you use cloud storage, AirDrop, USB, or anything else.</span></li>
+          <li><span><strong>A swapped key is detectable.</strong> The app and your computer both show a short fingerprint of your key, so you can confirm the phone is encrypting to the right one.</span></li>
+          <li><span><strong>You're never locked in.</strong> Every photo is a standard <a href="https://age-encryption.org">age</a> file, decryptable with the standard <code>age</code> tool.</span></li>
+        </ul>
+
+        <h2 id="limits">Limits</h2>
+        <p>These are deliberate or unavoidable limits. If ECam's protection matters to you, they matter too.</p>
+        <ul class="checklist no">
+          <li><span><strong>The app is visible.</strong> Someone searching your phone can see ECam is installed, and see encrypted files until you move them off. That alone may draw attention, or pressure to hand over the key on your computer.</span></li>
+          <li><span><strong>When and how many photos you took is visible.</strong> File counts, sizes, and timestamps aren't hidden.</span></li>
+          <li><span><strong>A compromised phone can't be protected.</strong> Malware or a compromised operating system can see what the camera sees before ECam encrypts it.</span></li>
+          <li><span><strong>Your computer holds the keys.</strong> Anyone with your key file and passphrase can decrypt every photo. Once decrypted, photos are ordinary files.</span></li>
+          <li><span><strong>Memory is protected only on a best-effort basis.</strong> A photo exists briefly in the phone's memory before it's encrypted, and memory can't be reliably wiped.</span></li>
+          <li><span><strong>The shutter sound can't always be silenced.</strong> Some countries, such as Japan and South Korea, require it.</span></li>
+          <li><span><strong>Not yet quantum-resistant.</strong> ECam uses X25519 keys today. Support for post-quantum keys is planned, and the design leaves room for it.</span></li>
+          <li><span><strong>Screenshots are up to you.</strong> ECam can't stop you from taking a screenshot of the viewfinder.</span></li>
+        </ul>
+
+        <h2 id="design">How it's built</h2>
+        <h3>Encryption</h3>
+        <ul>
+          <li>Photos are encrypted with <a href="https://age-encryption.org/v1">age</a>, a modern, well-reviewed file format. The iPhone app uses a small, encrypt-only implementation built on Apple's CryptoKit, with no third-party code.</li>
+          <li>The phone never decrypts anything and never reads encrypted data, which removes a whole class of parsing bugs from the device.</li>
+          <li>Your private key is stored on your computer as a standard passphrase-protected age identity.</li>
+        </ul>
+        <h3>On the iPhone</h3>
+        <ul>
+          <li>Photos are captured directly with AVFoundation, held in memory, encrypted, and written only as encrypted files.</li>
+          <li>ECam never asks for access to your photo library or your location. The camera is the only permission it uses.</li>
+          <li>Live Photos, depth data, and other extras are turned off, so a capture produces nothing beyond the one encrypted photo.</li>
+          <li>Encrypted files use iOS's strongest data protection, so they can't be read while the phone is locked, and they're excluded from device backups.</li>
+          <li>The screen is covered whenever the app isn't in the foreground, so the app-switcher snapshot never contains camera content.</li>
+          <li>No analytics, crash reporting, advertising, or networking code. Apple frameworks only.</li>
+        </ul>
+        <h3>On your computer</h3>
+        <ul>
+          <li><code>ecam</code> uses the reference age implementation.</li>
+          <li>Each photo is fully decrypted and checked before anything is written, and existing files are never overwritten.</li>
+          <li><code>--strip-metadata</code> removes identifying metadata without re-encoding the photo, keeping only what's needed to display it correctly.</li>
+        </ul>
+
+        <h2 id="testing">How it's tested</h2>
+        <ul>
+          <li><strong>Compatibility with the reference implementation.</strong> Photos encrypted by the iPhone code are decrypted by the reference age implementation in every automated test run, across a wide range of file sizes.</li>
+          <li><strong>Fuzzing.</strong> The code that reads scanned keys, the only untrusted input on the phone, is compared against the reference implementation on millions of generated inputs. This found and fixed a real bug: keys with hidden, invisible characters were being accepted. The desktop tool's photo-metadata parser is fuzzed too.</li>
+          <li><strong>End-to-end checks.</strong> Automated tests take photos in the iOS Simulator, then confirm that every file decrypts and that no unencrypted image data exists anywhere in the app's storage.</li>
+          <li><strong>Device testing.</strong> On a real iPhone, we copied the app's entire storage off the device and confirmed that only encrypted files contain image data, that app-switcher snapshots show only the lock screen, and that metadata stripping works on real photos.</li>
+          <li><strong>Code scanning.</strong> GitHub's CodeQL analysis runs on every change.</li>
+        </ul>
+        <p><strong>Not done yet:</strong> an independent security audit, a full forensic image of a device, and testing on more iPhone models.</p>
+
+        <h2 id="reporting">Reporting a problem</h2>
+        <p>If you find a security problem, please report it privately through <a href="https://github.com/adcaudill/encryptingcamera/security/advisories/new">GitHub's private vulnerability reporting</a>. Don't open a public issue. Only the maintainers can see the report. See the <a href="https://github.com/adcaudill/encryptingcamera/blob/main/SECURITY.md">security policy</a> for what's in scope.</p>
+
+        <h2 id="more">Going deeper</h2>
+        <p>The full <a href="https://github.com/adcaudill/encryptingcamera/blob/main/design/THREAT_MODEL.md">threat model</a> and <a href="https://github.com/adcaudill/encryptingcamera/blob/main/design/ARCHITECTURE.md">architecture</a> documents describe the design in technical detail.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>ECam is free, open-source software (MIT).<br>This site uses no cookies, scripts, or trackers.</p>
+      <nav aria-label="Footer">
+        <a href="./">Home</a>
+        <a href="guide.html">Guide</a>
+        <a href="https://github.com/adcaudill/encryptingcamera">GitHub</a>
+        <a href="https://github.com/adcaudill/encryptingcamera/blob/main/SECURITY.md">Security policy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

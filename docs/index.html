@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfbfd">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d0f14">
+  <title>ECam: an iPhone camera your phone can't open</title>
+  <meta name="description" content="ECam is an open-source iPhone camera that encrypts every photo the moment it's taken. The phone can't open them; only your computer can. Built for journalists, activists, and anyone whose phone might be searched.">
+  <meta property="og:title" content="ECam: Encrypting Camera">
+  <meta property="og:description" content="An iPhone camera that encrypts every photo the moment it's taken. Only your computer can open them.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://encryptingcamera.com/">
+  <link rel="canonical" href="https://encryptingcamera.com/">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./">
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect class="bg" width="32" height="32" rx="8"/><path class="fg" d="M7 11.5h3.2l1.6-2.5h8.4l1.6 2.5H25a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 25 24H7a1.5 1.5 0 0 1-1.5-1.5V13A1.5 1.5 0 0 1 7 11.5z"/><circle class="fg" cx="16" cy="17.5" r="4.4"/><circle class="hole" cx="16" cy="16.6" r="1.3"/><path class="hole" d="M15.3 17.2h1.4l.5 2.6h-2.4z"/></svg>
+        ECam
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="./" aria-current="page">Home</a>
+        <a href="guide.html">Guide</a>
+        <a href="security.html">Security</a>
+        <a href="https://github.com/adcaudill/encryptingcamera">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <p class="eyebrow">Open source · Early development</p>
+          <h1>Photos your phone <span>can't show anyone.</span></h1>
+          <p class="lead">ECam is an iPhone camera that encrypts every photo the moment it's taken. The phone that took a photo can never open it again. Only your computer, which holds the private key, can.</p>
+          <div class="actions">
+            <a class="button primary" href="guide.html">Get started</a>
+            <a class="button" href="security.html">How it protects you</a>
+          </div>
+        </div>
+
+        <div class="flow" aria-label="How ECam works, in four steps">
+          <div class="flow-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="10" cy="10" r="2"/><path d="M12 10h5M15 10v2"/></svg>
+            <div><strong>Your computer creates a key</strong><span>The private key never leaves it.</span></div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M9 7h2v2H9zM13 7h2v2h-2zM9 11h2v2H9zM13 13h2v2h-2z"/></svg>
+            <div><strong>Your iPhone scans the public key</strong><span>It can lock photos, never unlock them.</span></div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/></svg>
+            <div><strong>Every photo is encrypted instantly</strong><span>Nothing unencrypted is ever saved on the phone.</span></div>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">↓</div>
+          <div class="flow-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 15l-5-5-9 9"/></svg>
+            <div><strong>Only your computer can open them</strong><span>Move the files any way you like.</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="callout" role="note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>
+        <p><strong>ECam isn't ready for situations where your safety depends on it.</strong> It hasn't had an independent security audit, it isn't in the App Store yet, and it has been tested on a single iPhone model. <a href="#status">See the current status.</a></p>
+      </div>
+    </div>
+
+    <section id="who">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Who it's for</p>
+          <h2>For people whose phones might be searched</h2>
+          <p class="lead">If someone forces you to unlock your phone, they'll find encrypted files they can't open. And you can truthfully tell them you can't open them either.</p>
+        </div>
+        <div class="grid grid-4">
+          <div class="card">
+            <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h12v16H6a2 2 0 0 1-2-2z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2M8 8h4M8 12h4M8 16h4"/></svg></div>
+            <h3>Journalists</h3>
+            <p class="muted">Document events without carrying a camera roll that can be read at a checkpoint.</p>
+          </div>
+          <div class="card">
+            <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></div>
+            <h3>Activists and organizers</h3>
+            <p class="muted">Keep images of people and places out of reach if your phone is taken.</p>
+          </div>
+          <div class="card">
+            <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+            <h3>Human rights documenters</h3>
+            <p class="muted">Gather evidence that stays protected from capture until it reaches your computer.</p>
+          </div>
+          <div class="card">
+            <div class="icon-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+            <h3>Anyone at risk</h3>
+            <p class="muted">Border crossings, protests, or anywhere a phone search is a real possibility.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how-it-works">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">How it works</p>
+          <h2>The phone can lock photos, but it can never unlock them</h2>
+          <p class="lead">ECam uses public-key encryption. Your computer keeps the only key that can decrypt; your phone only ever has the key that encrypts.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="card">
+            <span class="step-num">1</span>
+            <h3>Create a key on your computer</h3>
+            <p class="muted">The <code>ecam</code> desktop tool creates a key pair and protects the private key with your passphrase. It never leaves your computer.</p>
+          </div>
+          <div class="card">
+            <span class="step-num">2</span>
+            <h3>Scan it with your iPhone</h3>
+            <p class="muted">The app scans your public key from a QR code. You compare a short fingerprint on both screens, so nobody can swap in their own key.</p>
+          </div>
+          <div class="card">
+            <span class="step-num">3</span>
+            <h3>Take photos as usual</h3>
+            <p class="muted">Each photo is encrypted in memory and saved only as an encrypted file. It never touches your photo library, and there's no preview to leave behind.</p>
+          </div>
+          <div class="card">
+            <span class="step-num">4</span>
+            <h3>Decrypt on your computer</h3>
+            <p class="muted">Copy the encrypted files over AirDrop, the cloud, or a cable, then decrypt them with <code>ecam</code>. Remove identifying metadata before you share.</p>
+          </div>
+        </div>
+        <div class="note">
+          <p>Photos are encrypted with <a href="https://age-encryption.org">age</a>, a modern, well-reviewed encryption format. Every photo is a standard age file, so you're never locked in: the standard <code>age</code> tool can decrypt them too.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="protection">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">What it protects</p>
+          <h2>Clear about what it does, and what it doesn't</h2>
+          <p class="lead">Security tools fail people when they overpromise. Here's exactly where ECam helps, and where it can't.</p>
+        </div>
+        <div class="grid grid-2">
+          <div class="card panel-yes">
+            <h3>ECam is designed so that</h3>
+            <ul class="checklist yes">
+              <li><span>Someone searching your unlocked phone can't view photos taken with ECam.</span></li>
+              <li><span>A forensic examination finds only encrypted files. No unencrypted copies, thumbnails, or previews are stored, including the app-switcher snapshot.</span></li>
+              <li><span>The phone has no ability to decrypt. There's no key on it to find, guess, or force you to reveal.</span></li>
+              <li><span>Photos stay protected however you move them: cloud storage, USB, AirDrop, or anything else.</span></li>
+            </ul>
+          </div>
+          <div class="card panel-no">
+            <h3>ECam does not</h3>
+            <ul class="checklist no">
+              <li><span>Hide that it's installed. The app, and the encrypted files until you move them, are visible.</span></li>
+              <li><span>Hide when or how many photos you took. File counts, sizes, and timestamps are visible.</span></li>
+              <li><span>Protect a phone that's already compromised by malware.</span></li>
+              <li><span>Protect your computer. Your key file plus your passphrase can decrypt every photo.</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="actions"><a class="button" href="security.html">Read the full security overview</a></p>
+      </div>
+    </section>
+
+    <section id="status">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Status</p>
+          <h2>Where things stand</h2>
+          <p class="lead">ECam is open source and in early development.</p>
+        </div>
+        <div class="card table-card">
+          <table>
+            <thead><tr><th scope="col">Part</th><th scope="col">State</th><th scope="col">Details</th></tr></thead>
+            <tbody>
+              <tr><td>Encryption</td><td><span class="pill good">Working</span></td><td>Tested against the reference age implementation. The key parser is fuzzed.</td></tr>
+              <tr><td>iPhone app</td><td><span class="pill good">Working</span></td><td>Tested on an iPhone 13 Pro Max (iOS 27). All cameras supported.</td></tr>
+              <tr><td>App Store</td><td><span class="pill warn">Not yet</span></td><td>For now, the app has to be built from source with Xcode.</td></tr>
+              <tr><td>Desktop tool</td><td><span class="pill good">Working</span></td><td>The <code>ecam</code> tool runs on macOS, Linux, and Windows. Installed with Go for now.</td></tr>
+              <tr><td>Independent security audit</td><td><span class="pill no">Not yet</span></td><td>Please don't rely on ECam where your safety depends on it until one is done.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="open-source">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Open source</p>
+          <h2>Built in the open</h2>
+          <p class="lead">ECam is free software under the MIT license. The code, design documents, and threat model are all on GitHub, and security reports are welcome.</p>
+        </div>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/adcaudill/encryptingcamera">View on GitHub</a>
+          <a class="button" href="https://github.com/adcaudill/encryptingcamera/security/advisories/new">Report a vulnerability</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>ECam is free, open-source software (MIT).<br>This site uses no cookies, scripts, or trackers.</p>
+      <nav aria-label="Footer">
+        <a href="guide.html">Guide</a>
+        <a href="security.html">Security</a>
+        <a href="https://github.com/adcaudill/encryptingcamera">GitHub</a>
+        <a href="https://github.com/adcaudill/encryptingcamera/blob/main/SECURITY.md">Security policy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
