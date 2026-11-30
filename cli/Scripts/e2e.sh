@@ -64,12 +64,18 @@ age -r "$RECIPIENT" -o "$IN/from-age.age" "$FIXTURE"
 expected=1
 
 AGEENC_DIR="$CLI_DIR/../ios/AgeEncrypt"
-if command -v swift >/dev/null && [[ -d "$AGEENC_DIR" ]]; then
-  (cd "$AGEENC_DIR" && swift build --product ageenc >/dev/null 2>&1)
+# AgeEncrypt uses CryptoKit and Security, so it only builds on Apple platforms
+# (Linux runners may have swift installed but can't build it).
+if [[ "$(uname)" == "Darwin" ]] && command -v swift >/dev/null && [[ -d "$AGEENC_DIR" ]]; then
+  if ! build_log="$(cd "$AGEENC_DIR" && swift build --product ageenc 2>&1)"; then
+    echo "$build_log"
+    bad "could not build AgeEncrypt's ageenc"
+    exit 1
+  fi
   "$(cd "$AGEENC_DIR" && swift build --show-bin-path)/ageenc" -r "$RECIPIENT" < "$FIXTURE" > "$IN/from-ios.age"
   expected=2
 else
-  echo "skip Swift AgeEncrypt interop (swift not available)"
+  echo "skip Swift AgeEncrypt interop (requires macOS with swift)"
 fi
 
 # --- decrypt ----------------------------------------------------------------
