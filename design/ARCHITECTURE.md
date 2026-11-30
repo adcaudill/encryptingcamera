@@ -76,7 +76,7 @@ These are hard rules. Code review checks against them:
 - No logging of anything derived from image content. No analytics or crash-reporting SDKs.
 - No networking code of our own.
 
-Verification: `ios/App/Scripts/e2e-simulator.sh` (run in CI) runs captures through the real encrypt-and-store path on the simulator. It checks that every file decrypts with the stock `age` CLI, that no JPEG data exists anywhere else in the app container, and it exports app-switcher snapshots for review. The simulator has no camera, so the same checks must also be done on a physical device, ideally against a full device backup or filesystem image as well.
+Verification: `ios/App/Scripts/e2e-simulator.sh` (run in CI) runs captures through the real encrypt-and-store path on the simulator. It checks that every file decrypts with the stock `age` CLI, that no JPEG data exists anywhere else in the app container, and it exports app-switcher snapshots for review. The simulator has no camera, so the same checks are also done on a physical device (see `ios/App/README.md`, "Device testing"). The first device pass found that Xcode silently dropped `UIFileSharingEnabled` when it was set as a build setting, so the script now also checks the built app's Info.plist. A pass against a full device backup or filesystem image is still to do.
 
 ### Storage and transfer (v1: Files app)
 

@@ -45,4 +45,11 @@ Scripts/e2e-simulator.sh   # requires: brew install age
 
 The simulator has no camera. Debug simulator builds therefore show a **Simulate capture** button and accept two launch arguments: `-debugRecipient age1…` and `-debugSimulateCaptures N`. These are compiled out of device and release builds.
 
-Still to verify on a physical device: real `AVCapturePhotoOutput` captures, QR scanning, and the app-switcher snapshot taken while the live preview is showing.
+**Device testing.** The simulator can't exercise real captures, QR scanning, or the app-switcher snapshot taken over a live camera preview. These were verified on an iPhone 13 Pro Max running iOS 27.2.1 by copying the app's data container off the device with `xcrun devicectl device copy from --domain-type appDataContainer`. The checks were:
+
+- Only `.age` files contain image data, and they're unreadable while the phone is locked.
+- Every capture decrypts with `ecam` and displays upright in all four orientations.
+- The app-switcher snapshots contain only the lock cover. On devices, iOS stores these as ASTC textures in an Apple-specific container that macOS can't open. Counting constant-colour ASTC blocks shows whether a snapshot is a flat cover (about 99.9% constant) or camera content (almost none constant).
+- `ecam decrypt --strip-metadata` removes device, lens, software, capture time, time zone, and Apple MakerNote metadata from real captures and keeps orientation.
+
+Repeat these checks after changes to capture, storage, or anything that displays content.

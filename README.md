@@ -5,7 +5,7 @@ ECam is an iPhone camera that encrypts every photo the moment it's taken, so the
 It's built for journalists, activists, human rights documenters, and anyone else who takes photos where their phone might be searched, seized, or forensically examined. If someone forces you to unlock your phone, they'll find encrypted files they can't open, and you can truthfully tell them you can't open them either.
 
 > [!WARNING]
-> **ECam is in early development and isn't ready for situations where your safety depends on it.** It hasn't had an independent security audit, it isn't in the App Store yet, and parts of it have only been tested on the iOS Simulator. See [Status](#status).
+> **ECam is in early development and isn't ready for situations where your safety depends on it.** It hasn't had an independent security audit, it isn't in the App Store yet, and it has only been tested on a single iPhone model. See [Status](#status).
 
 ## How it works
 
@@ -31,7 +31,7 @@ Encryption uses [age](https://age-encryption.org), a modern, well-reviewed file 
 - **Hide when or how many photos you took.** The number of files, their sizes, and their timestamps are visible.
 - **Protect a compromised phone.** Malware or a compromised operating system can see what the camera sees before ECam encrypts it.
 - **Protect your computer.** Anyone with your computer's key file and your passphrase can decrypt every photo. Decrypted photos on your computer are ordinary files.
-- **Silence the shutter.** iOS requires the shutter sound in some countries, and apps can't turn it off.
+- **Silence the shutter everywhere.** The shutter sound follows the phone's silent switch, but in some countries, such as Japan and South Korea, iOS always plays it and apps can't turn it off.
 - **Protect against future quantum computers** (yet). Support for post-quantum keys is planned.
 
 The full analysis is in [`design/THREAT_MODEL.md`](design/THREAT_MODEL.md).
@@ -105,11 +105,11 @@ age -d -i path/to/identity.age photo.age > photo.jpg
 | Part | State |
 | --- | --- |
 | Encryption (age, on the iPhone) | Done. Tested against the reference age implementation; the key parser is fuzzed |
-| iPhone app | Working on the iOS Simulator. **Not yet tested on a physical device.** Not yet in the App Store |
+| iPhone app | Working. Tested on an iPhone 13 Pro Max (iOS 27): capture, key setup, Files app access, export, and checks that no unencrypted image data is stored. Not yet in the App Store |
 | `ecam` desktop tool | Working on macOS, Linux, and Windows |
 | Independent security audit | Not yet done |
 
-Planned: device testing, App Store release, prebuilt `ecam` downloads, and post-quantum keys.
+Planned: testing on more devices, App Store release, prebuilt `ecam` downloads, and post-quantum keys.
 
 ## Security
 
