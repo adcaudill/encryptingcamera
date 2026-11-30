@@ -1,0 +1,34 @@
+name: AgeEncrypt
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/AgeEncrypt/**", ".github/workflows/age-encrypt.yml"]
+  pull_request:
+    paths: ["ios/AgeEncrypt/**", ".github/workflows/age-encrypt.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios/AgeEncrypt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ios/AgeEncrypt/Interop/go.mod
+          cache-dependency-path: ios/AgeEncrypt/Interop/go.sum
+
+      - name: Unit tests
+        run: swift test
+
+      - name: Interop with reference age (Go)
+        run: Scripts/interop.sh
+
+      - name: Build for iOS
+        run: xcodebuild -scheme AgeEncrypt -destination 'generic/platform=iOS' -quiet build

@@ -106,13 +106,15 @@ Also needed: a bech32 decoder (recipient parsing) and unpadded base64 for the he
 
 **Assurance:**
 
-- Unit tests against the C2SP CCTV age test vectors. Encrypt-side vectors need deterministic randomness, so the module takes an injectable RNG for tests only.
-- CI interop test: Swift encrypts random payloads (including empty, exactly 64 KiB, and 64 KiB ± 1), Go/`age` decrypts and compares.
-- Fuzz the recipient/QR parser, the only untrusted input on the phone.
+- CI interop test: Swift encrypts random payloads at every chunk boundary (empty, 64 KiB ± 1, multi-chunk, multi-MB) to multiple recipients, and the reference Go implementation (`filippo.io/age`) decrypts and compares. Fingerprints are cross-checked the same way.
+- Known-answer tests: fixtures produced with a seeded RNG (package-internal, never reachable from the app) and verified with the Go implementation. Any change to the output bytes fails `swift test`.
+- Unit tests for bech32 (BIP-173 vectors), recipient validation (wrong type, wrong length, low-order points, secret keys scanned by mistake), and header and payload structure.
+- The C2SP CCTV age vectors exercise decryption, so they apply to the desktop side, not this module.
+- Fuzz the recipient/QR parser, the only untrusted input on the phone (still to do).
 
 **Post-quantum readiness** (not built in v1):
 
-- Recipient handling sits behind a `Recipient` protocol that produces stanzas. Adding a hybrid ML-KEM-768 + X25519 recipient type later is a new conformer, not a refactor.
+- Recipient types sit behind an internal `RecipientType` protocol that produces stanzas, selected by bech32 HRP in `AgeRecipient.init`. Adding a hybrid ML-KEM-768 + X25519 recipient type later is a new conformer, not a refactor.
 - The bech32 decoder must not enforce BIP-173's 90-character limit (age doesn't, and PQ recipients are much longer).
 - The QR scanner and storage must handle recipients of a few KB.
 - PQ will likely raise the minimum iOS version (CryptoKit ML-KEM requires iOS 26).

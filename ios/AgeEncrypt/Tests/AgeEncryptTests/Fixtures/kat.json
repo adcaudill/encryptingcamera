@@ -1,0 +1,5 @@
+[
+  { "name": "empty",      "seed": "00",                               "identities": [0] },
+  { "name": "short",      "seed": "0102030405060708",                 "identities": [0] },
+  { "name": "multichunk", "seed": "6d756c74692d726563697069656e74",   "identities": [0, 1] }
+]
