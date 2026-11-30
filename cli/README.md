@@ -5,7 +5,7 @@ The desktop side of ECam. It creates and holds your private key, shows the publi
 ## Install
 
 ```sh
-go install github.com/adcaudill/encryptingcamera/cli/cmd/ecam@latest
+go install github.com/adcaudill/encryptingcamera/cli/cmd/ecam@main
 ```
 
 Requires Go 1.25 or later. Builds for macOS, Linux, and Windows.
