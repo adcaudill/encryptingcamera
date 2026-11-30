@@ -3,9 +3,9 @@ name: iOS app
 on:
   push:
     branches: [main]
-    paths: ["ios/**", ".github/workflows/ios-app.yml"]
+    paths: ["ios/**", "!**/*.md", ".github/workflows/ios-app.yml"]
   pull_request:
-    paths: ["ios/**", ".github/workflows/ios-app.yml"]
+    paths: ["ios/**", "!**/*.md", ".github/workflows/ios-app.yml"]
 
 permissions:
   contents: read

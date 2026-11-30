@@ -3,9 +3,9 @@ name: AgeEncrypt
 on:
   push:
     branches: [main]
-    paths: ["ios/AgeEncrypt/**", ".github/workflows/age-encrypt.yml"]
+    paths: ["ios/AgeEncrypt/**", "!**/*.md", ".github/workflows/age-encrypt.yml"]
   pull_request:
-    paths: ["ios/AgeEncrypt/**", ".github/workflows/age-encrypt.yml"]
+    paths: ["ios/AgeEncrypt/**", "!**/*.md", ".github/workflows/age-encrypt.yml"]
 
 permissions:
   contents: read
