@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="@BG_TOP@"/>
+      <stop offset="1" stop-color="@BG_BOTTOM@"/>
+    </linearGradient>
+    <!-- The lens is a hole through the camera body, so the background shows through. -->
+    <mask id="lens" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+      <rect width="32" height="32" fill="#fff"/>
+      <circle cx="16" cy="17.5" r="5.1" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="1024" height="1024" fill="@BG_FILL@"/>
+  <!-- Same camera-and-keyhole mark as the website logo, on a 32-unit grid, filled for legibility at small sizes. -->
+  <g transform="translate(512 512) scale(29) translate(-16 -16.5)" fill="@GLYPH@">
+    <path mask="url(#lens)" stroke="@GLYPH@" stroke-width="0.8" stroke-linejoin="round"
+          d="M7 11.5h3.2l1.6-2.5h8.4l1.6 2.5H25a1.5 1.5 0 0 1 1.5 1.5v9.5A1.5 1.5 0 0 1 25 24H7a1.5 1.5 0 0 1-1.5-1.5V13A1.5 1.5 0 0 1 7 11.5z"/>
+    <circle cx="16" cy="16.75" r="1.45"/>
+    <path d="M15.2 17.35h1.6l.6 2.75h-2.8z"/>
+  </g>
+</svg>

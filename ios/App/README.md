@@ -25,6 +25,7 @@ Run `xcodegen` again after adding or removing source files.
 | `ECam/Keys` | `RecipientStore`: public keys in the Keychain |
 | `ECam/Views` | SwiftUI screens |
 | `ECamTests` | Unit tests |
+| `Icon` | App icon source (`glyph.svg.in`) and `make-icons.sh`, which generates the light, dark, and tinted icons in `ECam/Assets.xcassets` (requires `brew install librsvg`) |
 
 Encryption comes from the local [`AgeEncrypt`](../AgeEncrypt) package.
 
