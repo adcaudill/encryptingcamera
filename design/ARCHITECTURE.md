@@ -33,7 +33,7 @@ docs/     future GitHub Pages user documentation
 
 - The desktop CLI generates an age X25519 identity (`AGE-SECRET-KEY-1…`) and derives the recipient (`age1…`).
 - The CLI displays the recipient as a QR code in the terminal, along with its fingerprint.
-- **QR payload:** the bare recipient string, with no wrapper or URI scheme, so any existing age key works. The CLI may encode it uppercased so the QR can use alphanumeric mode (smaller code). Bech32 is case-insensitive, so the app accepts either case and stores it lowercased.
+- **QR payload:** the bare recipient string, with no wrapper or URI scheme, so any existing age key works. The CLI may encode it uppercased so the QR can use alphanumeric mode (smaller code). Bech32 is case-insensitive, so the app accepts either case and stores it lowercased. Stock age only accepts lowercase recipients, so the lowercase form is canonical everywhere. Only surrounding ASCII whitespace is trimmed; any non-ASCII character (including invisible ones such as U+200B) causes rejection.
 - The iOS app scans the QR code, validates the recipient (bech32 HRP `age`, checksum, 32-byte X25519 point), shows the fingerprint, and asks the user to confirm it matches the desktop.
 - The app supports **multiple recipients** (e.g. personal key + editor's key + offline backup key). Each file is encrypted to all configured recipients.
 
@@ -110,7 +110,9 @@ Also needed: a bech32 decoder (recipient parsing) and unpadded base64 for the he
 - Known-answer tests: fixtures produced with a seeded RNG (package-internal, never reachable from the app) and verified with the Go implementation. Any change to the output bytes fails `swift test`.
 - Unit tests for bech32 (BIP-173 vectors), recipient validation (wrong type, wrong length, low-order points, secret keys scanned by mistake), and header and payload structure.
 - The C2SP CCTV age vectors exercise decryption, so they apply to the desktop side, not this module.
-- Fuzz the recipient/QR parser, the only untrusted input on the phone (still to do).
+- The recipient/QR parser is the only code on the phone that handles untrusted input, so it gets two kinds of fuzzing. Apple's Swift toolchain doesn't support libFuzzer on macOS, so neither is coverage-guided:
+  - **Randomized property tests** in `swift test` (seeded; tens of thousands of mutated and valid-checksum inputs on every run). Swift traps on out-of-bounds access and overflow, so memory-safety bugs crash the run.
+  - **Differential fuzzing** against `filippo.io/age` (`Scripts/interop.sh fuzz-parse`; 50k inputs on every `interop.sh` run in CI, 1M by default when run directly). Most generated inputs carry a valid bech32 checksum, so they reach HRP, length, padding, and point validation. Swift must accept exactly what the reference accepts, apart from documented differences: uppercase is accepted, and low-order points are rejected at parse time rather than at wrap time. The harness was checked by planting bugs in the parser (mixed case allowed, padding check removed, low-order rejection removed); each was detected. It found one real issue: Foundation's whitespace trimming stripped U+200B, so a key with a hidden leading character was accepted. Trimming is now ASCII-only.
 
 **Post-quantum readiness** (not built in v1):
 

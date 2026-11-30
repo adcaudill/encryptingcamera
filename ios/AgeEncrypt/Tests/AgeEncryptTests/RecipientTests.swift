@@ -25,6 +25,29 @@ struct RecipientTests {
         #expect(r.string == fixtureRecipients[1])
     }
 
+    @Test(arguments: ["\u{0B}", "\u{0C}", "\r\n", "\t "])
+    func trimsASCIIWhitespace(_ ws: String) throws {
+        #expect(try AgeRecipient(ws + fixtureRecipients[0] + ws).string == fixtureRecipients[0])
+    }
+
+    // Found by differential fuzzing: Foundation's whitespace trimming removed
+    // U+200B, so a key with a hidden leading character was accepted. Only ASCII
+    // whitespace may be trimmed; everything else must reject.
+    @Test(arguments: ["\u{200B}", "\u{FEFF}", "\u{00A0}", "\u{2028}", "\u{3000}", "\u{85}", "\u{180E}"])
+    func rejectsNonASCIIWhitespace(_ ch: String) {
+        #expect(throws: AgeError.invalidRecipient(.malformedEncoding)) { try AgeRecipient(ch + fixtureRecipients[0]) }
+        #expect(throws: AgeError.invalidRecipient(.malformedEncoding)) { try AgeRecipient(fixtureRecipients[0] + ch) }
+    }
+
+    @Test func rejectsUnicodeThatCaseMapsToASCII() {
+        // U+212A KELVIN SIGN lowercases to ASCII 'k' under Unicode case mapping.
+        // A recipient spelled with it must not be accepted as the 'k' version.
+        let spoofed = fixtureRecipients[0].replacingOccurrences(of: "k", with: "\u{212A}")
+        #expect(spoofed != fixtureRecipients[0])
+        #expect(throws: AgeError.invalidRecipient(.malformedEncoding)) { try AgeRecipient(spoofed) }
+        #expect(throws: AgeError.invalidRecipient(.malformedEncoding)) { try AgeRecipient(spoofed.uppercased()) }
+    }
+
     @Test func rejectsGarbage() {
         #expect(throws: AgeError.invalidRecipient(.malformedEncoding)) {
             try AgeRecipient("https://example.com/not-a-key")

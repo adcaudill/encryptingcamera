@@ -76,8 +76,9 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 
 | What | Command (from) | Covers |
 | --- | --- | --- |
-| AgeEncrypt unit tests | `swift test` (`ios/AgeEncrypt`) | bech32, recipient validation, format structure, known-answer fixtures |
-| AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match |
+| AgeEncrypt unit tests | `swift test` (`ios/AgeEncrypt`) | bech32, recipient validation, format structure, known-answer fixtures, randomized parser property tests |
+| AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
+| Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
 | App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage |
 | End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`, no JPEG data elsewhere in the container, app-switcher snapshots exported for review |
 

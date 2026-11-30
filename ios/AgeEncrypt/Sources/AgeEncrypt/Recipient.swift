@@ -15,10 +15,10 @@ public struct AgeRecipient: Sendable, Hashable, CustomStringConvertible {
 
     let type: any RecipientType
 
-    /// Parses and validates a recipient string. Surrounding whitespace is
-    /// ignored; either all-lowercase or all-uppercase is accepted.
+    /// Parses and validates a recipient string. Surrounding ASCII whitespace
+    /// is ignored; either all-lowercase or all-uppercase is accepted.
     public init(_ string: String) throws(AgeError) {
-        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.trimASCIIWhitespace(string)
         let hrp: String
         let data: [UInt8]
         do {
@@ -34,6 +34,19 @@ public struct AgeRecipient: Sendable, Hashable, CustomStringConvertible {
             throw .unsupportedRecipientType(hrp)
         }
         self.string = trimmed.lowercased()
+    }
+
+    /// Trims ASCII whitespace (space, \t, \n, \v, \f, \r) only. Foundation's
+    /// `.whitespacesAndNewlines` also strips invisible Unicode characters such
+    /// as U+200B ZERO WIDTH SPACE, which would let a key with hidden characters
+    /// be accepted. Recipients are pure ASCII, so anything else must reject.
+    static func trimASCIIWhitespace(_ s: String) -> String {
+        let isSpace: (UInt8) -> Bool = { $0 == 0x20 || (0x09...0x0D).contains($0) }
+        let bytes = Array(s.utf8)
+        guard let start = bytes.firstIndex(where: { !isSpace($0) }),
+              let end = bytes.lastIndex(where: { !isSpace($0) })
+        else { return "" }
+        return String(decoding: bytes[start...end], as: UTF8.self)
     }
 
     /// Short fingerprint for visual verification across devices.
@@ -74,7 +87,9 @@ struct X25519RecipientType: RecipientType {
         }
         // A low-order point yields an all-zero shared secret for every (clamped)
         // scalar, so one trial agreement with a throwaway key detects it at parse
-        // time, before the user is told the key was accepted.
+        // time, before the user is told the key was accepted. CryptoKit currently
+        // throws for these points itself; the explicit all-zero check keeps the
+        // rejection independent of that behavior.
         let probe = Curve25519.KeyAgreement.PrivateKey()
         guard let shared = try? probe.sharedSecretFromKeyAgreement(with: key),
               !shared.withUnsafeBytes({ $0.allSatisfy { $0 == 0 } })

@@ -3,6 +3,8 @@
 //
 //	go run . -ageenc PATH -fixtures DIR check     # random-payload interop + fixture verification
 //	go run . -ageenc PATH -fixtures DIR fixtures  # (re)generate known-answer fixtures
+//	go run . -ageenc PATH -fixtures DIR [-n N] [-seed S] fuzz-parse
+//	                                              # differential fuzzing of the recipient parser
 package main
 
 import (
@@ -10,6 +12,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -32,21 +35,34 @@ type katCase struct {
 var (
 	ageenc   = flag.String("ageenc", "", "path to the ageenc binary")
 	fixtures = flag.String("fixtures", "", "path to the fixtures directory")
+	fuzzN    = flag.Int("n", 1_000_000, "fuzz-parse: number of inputs")
+	fuzzSeed = flag.Uint64("seed", 0, "fuzz-parse: RNG seed (0 = random)")
 )
 
 func main() {
 	flag.Parse()
 	if *ageenc == "" || *fixtures == "" || flag.NArg() != 1 {
-		fatalf("usage: interop -ageenc PATH -fixtures DIR check|fixtures")
+		fatalf("usage: interop -ageenc PATH -fixtures DIR check|fixtures|fuzz-parse")
 	}
 	switch flag.Arg(0) {
 	case "check":
 		checkRandom()
 		checkFingerprints()
 		checkFixtures()
+		if fuzzParse(50_000, randomSeed()) > 0 {
+			fatalf("recipient parser differs from the reference")
+		}
 		fmt.Println("interop: OK")
 	case "fixtures":
 		makeFixtures()
+	case "fuzz-parse":
+		seed := *fuzzSeed
+		if seed == 0 {
+			seed = randomSeed()
+		}
+		if fuzzParse(*fuzzN, seed) > 0 {
+			fatalf("recipient parser differs from the reference")
+		}
 	default:
 		fatalf("unknown command %q", flag.Arg(0))
 	}
@@ -205,6 +221,12 @@ func readFile(name string) []byte {
 		fatalf("%v", err)
 	}
 	return b
+}
+
+func randomSeed() uint64 {
+	var b [8]byte
+	rand.Read(b[:])
+	return binary.LittleEndian.Uint64(b[:])
 }
 
 func fatalf(format string, a ...any) {

@@ -2,6 +2,7 @@
 //
 //   ageenc [--seed HEX] -r RECIPIENT [-r RECIPIENT ...] < plaintext > ciphertext
 //   ageenc fingerprint RECIPIENT
+//   ageenc parse < hex-lines          # batch recipient parsing (differential fuzzing)
 
 import AgeEncrypt
 import AgeEncryptTestSupport
@@ -21,6 +22,26 @@ if args.first == "fingerprint" {
     } catch {
         fail("\(error)")
     }
+    exit(0)
+}
+
+// Batch parse mode for differential fuzzing: each stdin line is a hex-encoded
+// UTF-8 string; each output line is "ok <canonical>" or "err".
+if args.first == "parse" {
+    var out = ""
+    while let line = readLine(strippingNewline: true) {
+        guard let bytes = [UInt8](hex: line) else { fail("parse: invalid hex input line") }
+        if let r = try? AgeRecipient(String(decoding: bytes, as: UTF8.self)) {
+            out += "ok \(r.string)\n"
+        } else {
+            out += "err\n"
+        }
+        if out.utf8.count > 1 << 16 {
+            FileHandle.standardOutput.write(Data(out.utf8))
+            out = ""
+        }
+    }
+    FileHandle.standardOutput.write(Data(out.utf8))
     exit(0)
 }
 
