@@ -3,9 +3,9 @@ name: CLI
 on:
   push:
     branches: [main]
-    paths: ["cli/**", "!**/*.md", ".github/workflows/cli.yml"]
+    paths: ["cli/**", "ios/AgeEncrypt/**", "!**/*.md", ".github/workflows/cli.yml"]
   pull_request:
-    paths: ["cli/**", "!**/*.md", ".github/workflows/cli.yml"]
+    paths: ["cli/**", "ios/AgeEncrypt/**", "!**/*.md", ".github/workflows/cli.yml"]
 
 permissions:
   contents: read
@@ -43,6 +43,30 @@ jobs:
 
       - name: End-to-end
         run: Scripts/e2e.sh
+
+  # Checks the full phone-to-desktop path: photos encrypted by the iOS app's
+  # Swift AgeEncrypt library must decrypt with ecam. AgeEncrypt needs
+  # CryptoKit, so this can only run on macOS.
+  e2e-macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Install tools
+        run: brew install age zbar
+
+      - name: End-to-end (with iOS AgeEncrypt interop)
+        run: Scripts/e2e.sh
+        env:
+          REQUIRE_SWIFT_INTEROP: "1"
 
   build:
     runs-on: ubuntu-latest

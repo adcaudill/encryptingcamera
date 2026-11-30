@@ -74,6 +74,9 @@ if [[ "$(uname)" == "Darwin" ]] && command -v swift >/dev/null && [[ -d "$AGEENC
   fi
   "$(cd "$AGEENC_DIR" && swift build --show-bin-path)/ageenc" -r "$RECIPIENT" < "$FIXTURE" > "$IN/from-ios.age"
   expected=2
+elif [[ "${REQUIRE_SWIFT_INTEROP:-}" == "1" ]]; then
+  bad "Swift AgeEncrypt interop required but unavailable (needs macOS with swift)"
+  exit 1
 else
   echo "skip Swift AgeEncrypt interop (requires macOS with swift)"
 fi
