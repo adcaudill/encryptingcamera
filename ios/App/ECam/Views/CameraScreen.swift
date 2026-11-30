@@ -3,6 +3,7 @@ import SwiftUI
 struct CameraScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flash = false
 
     var body: some View {
@@ -14,6 +15,7 @@ struct CameraScreen: View {
                 .opacity(model.cameraStatus == .running ? 1 : 0)
 
             statusOverlay
+                .upright(model.controlRotation, animated: !reduceMotion)
 
             // Shutter feedback. There is deliberately no image preview.
             Color.white
@@ -83,6 +85,7 @@ struct CameraScreen: View {
                             .background(.red, in: Capsule())
                     }
                 }
+                .upright(model.controlRotation, animated: !reduceMotion)
             }
             .accessibilityLabel("Encrypted captures, \(model.captureCount)")
 
@@ -108,11 +111,21 @@ struct CameraScreen: View {
                 Image(systemName: "key")
                     .font(.title)
                     .frame(width: 56, height: 56)
+                    .upright(model.controlRotation, animated: !reduceMotion)
             }
             .accessibilityLabel("Public keys")
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 32)
         .padding(.bottom, 24)
+    }
+}
+
+private extension View {
+    /// Rotates content in place so it stays upright as the phone turns, while
+    /// its position in the portrait layout is unchanged.
+    func upright(_ degrees: Double, animated: Bool) -> some View {
+        rotationEffect(.degrees(degrees))
+            .animation(animated ? .easeInOut(duration: 0.3) : nil, value: degrees)
     }
 }

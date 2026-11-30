@@ -20,6 +20,9 @@ final class AppModel {
     private(set) var cameraStatus: CameraStatus = .stopped
     /// Incremented when the exposure happens; drives the shutter flash.
     private(set) var shutterTick = 0
+    /// Accumulated clockwise rotation (degrees) that keeps control icons
+    /// upright as the phone turns. See `ControlRotation`.
+    private(set) var controlRotation: Double = 0
     var activeSheet: Sheet?
     var alertMessage: String?
 
@@ -36,6 +39,12 @@ final class AppModel {
             alertMessage = "Your saved public keys could not be read. Please scan your key again."
         }
         refreshCaptures()
+        camera.setRotationHandler { [weak self] captureAngle in
+            guard let self else { return }
+            controlRotation = ControlRotation.next(
+                from: controlRotation, toward: ControlRotation.target(forCaptureAngle: captureAngle)
+            )
+        }
         #if DEBUG && targetEnvironment(simulator)
         applySimulatorLaunchArguments()
         #endif

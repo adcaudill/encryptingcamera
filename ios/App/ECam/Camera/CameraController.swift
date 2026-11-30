@@ -39,7 +39,30 @@ final class CameraController: NSObject, @unchecked Sendable {
     private var isConfigured = false
     private var configurationFailed = false
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var rotationObservation: NSKeyValueObservation?
+    private var rotationHandler: (@MainActor @Sendable (CGFloat) -> Void)?
     private var inFlight: [Int64: PhotoCaptureDelegate] = [:]
+
+    /// Reports the horizon-level capture rotation angle on the main actor,
+    /// immediately once known and then whenever the phone is turned. This is
+    /// the angle applied to saved photos, so UI driven by it matches them.
+    func setRotationHandler(_ handler: @escaping @MainActor @Sendable (CGFloat) -> Void) {
+        sessionQueue.async { [self] in
+            rotationHandler = handler
+            observeRotation()
+        }
+    }
+
+    /// Runs on `sessionQueue`.
+    private func observeRotation() {
+        guard let rotationCoordinator, let handler = rotationHandler else { return }
+        rotationObservation = rotationCoordinator.observe(
+            \.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]
+        ) { coordinator, _ in
+            let angle = coordinator.videoRotationAngleForHorizonLevelCapture
+            Task { @MainActor in handler(angle) }
+        }
+    }
 
     func start(completion: @escaping @Sendable (Status) -> Void) {
         sessionQueue.async { [self] in
@@ -138,6 +161,7 @@ final class CameraController: NSObject, @unchecked Sendable {
         }
 
         rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        observeRotation()
         return true
     }
 }
