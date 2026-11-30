@@ -1,0 +1,100 @@
+# iOS development
+
+This folder holds the iOS side of the project: a camera app that encrypts every photo to the user's [age](https://age-encryption.org) public key the moment it's taken. The phone can never decrypt the photos; only the desktop holding the private key can.
+
+Read [`design/THREAT_MODEL.md`](../design/THREAT_MODEL.md) and [`design/ARCHITECTURE.md`](../design/ARCHITECTURE.md) before making changes. Most decisions here follow from them.
+
+## Structure
+
+```
+ios/
+├── AgeEncrypt/            Swift package: encrypt-only age v1 on CryptoKit
+│   ├── Sources/
+│   │   ├── AgeEncrypt/              library shipped in the app
+│   │   ├── AgeEncryptTestSupport/   seeded RNG for known-answer tests (not shipped)
+│   │   └── ageenc/                  CLI wrapper for interop tests (not shipped)
+│   ├── Tests/             unit + known-answer tests, fixtures
+│   ├── Interop/           Go harness that checks output against filippo.io/age
+│   └── Scripts/interop.sh
+└── App/                   the ECam app
+    ├── project.yml        XcodeGen project definition (the .xcodeproj is generated, not committed)
+    ├── ECam/
+    │   ├── App/           entry point, AppModel, simulator-only debug hooks
+    │   ├── Camera/        CameraController (capture → encrypt → store), QRScanner, preview
+    │   ├── Keys/          RecipientStore (public keys in the Keychain)
+    │   ├── Storage/       CaptureStore (.age files in Documents/)
+    │   └── Views/         SwiftUI screens
+    ├── ECamTests/
+    └── Scripts/e2e-simulator.sh
+```
+
+The two parts are deliberately separate. `AgeEncrypt` is a standalone package with no app or UIKit dependencies, so it can be built and tested with plain `swift test` on macOS and reviewed on its own. The app depends on it as a local package.
+
+Each part has its own README with more detail: [`AgeEncrypt/README.md`](AgeEncrypt/README.md) and [`App/README.md`](App/README.md).
+
+## Prerequisites
+
+| Tool | Needed for | Install |
+| --- | --- | --- |
+| Xcode 16 or later | everything (iOS 17 SDK, Swift 6, Swift Testing) | Mac App Store |
+| XcodeGen | generating `ECam.xcodeproj` | `brew install xcodegen` |
+| age | end-to-end check (decrypts captures with the reference CLI) | `brew install age` |
+| Go | AgeEncrypt interop tests | `brew install go` |
+
+There are no third-party Swift packages, and that's intentional (see "Rules" below).
+
+## Building
+
+```sh
+cd ios/App
+xcodegen                 # generates ECam.xcodeproj from project.yml
+open ECam.xcodeproj
+```
+
+Run `xcodegen` again whenever you add, remove, or rename source files, or change `project.yml`. Make project changes in `project.yml`, never in Xcode's project settings: the generated project is overwritten on every run.
+
+### Running on a device
+
+The simulator has no camera, so real capture and QR scanning need a physical iPhone. After generating the project, choose your team under *Signing & Capabilities* for the ECam target. That selection is lost the next time you run `xcodegen`. From the command line you can pass it instead:
+
+```sh
+xcodebuild -project ECam.xcodeproj -scheme ECam \
+  -destination 'generic/platform=iOS' DEVELOPMENT_TEAM=<your team id> build
+```
+
+### Working in the simulator
+
+Debug simulator builds include hooks so the encrypt-and-store path can be exercised without a camera:
+
+- A **Simulate capture** button appears where the viewfinder would be.
+- `-debugRecipient age1…` configures a key at launch, skipping the QR scan.
+- `-debugSimulateCaptures N` runs N simulated captures at launch.
+
+All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnvironment(simulator)`. It is compiled out of device and release builds. Keep any new debug-only behavior behind the same condition.
+
+## Testing
+
+| What | Command (from) | Covers |
+| --- | --- | --- |
+| AgeEncrypt unit tests | `swift test` (`ios/AgeEncrypt`) | bech32, recipient validation, format structure, known-answer fixtures |
+| AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match |
+| App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage |
+| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`, no JPEG data elsewhere in the container, app-switcher snapshots exported for review |
+
+All four run in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`.
+
+If you intentionally change AgeEncrypt's output bytes (this should be rare), the known-answer fixtures must be regenerated with `Scripts/interop.sh fixtures`, and that change needs careful review.
+
+## Rules
+
+These come from the threat model. Treat a violation as a security bug, not a style issue.
+
+- **No plaintext at rest.** Image bytes exist only in memory, between `AVCapturePhoto.fileDataRepresentation()` and `Age.encrypt`. Only `.age` files are ever written. No temp files, caches, thumbnails, or debug dumps of image data.
+- **No Photos, no location.** Never link PhotoKit, use `UIImagePickerController`, or add Photos or Location usage descriptions. Camera is the only permission.
+- **No image previews.** Nothing displays a captured photo. The live viewfinder is the only image on screen.
+- **Cover the UI when inactive.** `RootView` overlays `PrivacyCover` and the camera stops whenever the scene isn't active. Any new screen that could show camera content must sit under that cover.
+- **The phone never decrypts.** No private keys, no decryption code, no parsing of ciphertext.
+- **No third-party dependencies, analytics, crash reporting, or networking code.** Apple frameworks only.
+- **No logging of anything derived from image content or keys.**
+
+When a change touches capture, storage, or anything that displays or persists data, run `Scripts/e2e-simulator.sh` and look at the exported snapshots. Where it matters, also check on a device.
