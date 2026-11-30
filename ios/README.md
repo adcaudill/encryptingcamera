@@ -55,12 +55,20 @@ Run `xcodegen` again whenever you add, remove, or rename source files, or change
 
 ### Running on a device
 
-The simulator has no camera, so real capture and QR scanning need a physical iPhone. After generating the project, choose your team under *Signing & Capabilities* for the ECam target. That selection is lost the next time you run `xcodegen`. From the command line you can pass it instead:
+The simulator has no camera, so real capture and QR scanning need a physical iPhone with Developer Mode enabled (Settings › Privacy & Security › Developer Mode).
+
+`project.yml` sets the maintainer's team (`DEVELOPMENT_TEAM`) and uses automatic signing. To build, install, and launch from the command line:
 
 ```sh
-xcodebuild -project ECam.xcodeproj -scheme ECam \
-  -destination 'generic/platform=iOS' DEVELOPMENT_TEAM=<your team id> build
+xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'id=<device udid>' \
+  -derivedDataPath build -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+xcrun devicectl device install app --device <device udid> build/Build/Products/Debug-iphoneos/ECam.app
+xcrun devicectl device process launch --device <device udid> com.encryptingcamera.ecam
 ```
+
+`xcrun devicectl list devices` shows the UDID. The two `-allowProvisioning…` flags let Xcode register a new device and create the development profile; this needs your Apple account signed in under Xcode › Settings › Accounts.
+
+**Contributors** without access to that team: add `DEVELOPMENT_TEAM=<your team id>` to the `xcodebuild` command, and use your own bundle identifier (for example `PRODUCT_BUNDLE_IDENTIFIER=com.yourname.ecam`), since `com.encryptingcamera.ecam` is registered to the maintainer's team. In Xcode, change both under *Signing & Capabilities*. Note that `xcodegen` resets them.
 
 ### Working in the simulator
 

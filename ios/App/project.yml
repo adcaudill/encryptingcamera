@@ -28,6 +28,15 @@ targets:
     dependencies:
       - package: AgeEncrypt
         product: AgeEncrypt
+    # Keys Xcode can't set through INFOPLIST_KEY_* build settings. XcodeGen
+    # writes this file; Xcode merges it with the generated keys below.
+    info:
+      path: ECam/Info.plist
+      properties:
+        # Expose Documents/ (ciphertext only) in the Files app. Both keys are
+        # required; Xcode silently ignores INFOPLIST_KEY_UIFileSharingEnabled.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.encryptingcamera.ecam
@@ -42,10 +51,10 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: >-
           The camera is used to take photos, which are encrypted immediately and
           never saved unencrypted, and to scan the QR code of your public key.
-        # Expose Documents/ (ciphertext only) in the Files app.
-        INFOPLIST_KEY_UIFileSharingEnabled: YES
-        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         CODE_SIGN_STYLE: Automatic
+        # Maintainer team. Contributors: override with DEVELOPMENT_TEAM=<your team>
+        # on the xcodebuild command line, or change it locally (not committed).
+        DEVELOPMENT_TEAM: 2QZH4ZXY32
         ENABLE_PREVIEWS: YES
 
   ECamTests:

@@ -28,6 +28,26 @@ xcodegen -q
 xcodebuild -project ECam.xcodeproj -scheme ECam -destination "id=$SIM" \
   -derivedDataPath "$WORK/dd" -quiet build
 
+fail=0
+
+# Info.plist must expose captures in the Files app and must never request
+# Photos or Location access. (Xcode silently ignores some INFOPLIST_KEY_*
+# build settings, so check the built product rather than the project.)
+PLIST="$WORK/dd/Build/Products/Debug-iphonesimulator/ECam.app/Info.plist"
+for key in UIFileSharingEnabled LSSupportsOpeningDocumentsInPlace; do
+  if [[ "$(plutil -extract "$key" raw -o - "$PLIST" 2>/dev/null)" == "true" ]]; then
+    echo "ok   Info.plist $key = true"
+  else
+    echo "FAIL Info.plist $key missing or not true"; fail=1
+  fi
+done
+forbidden="$(plutil -p "$PLIST" | grep -oE 'NS(PhotoLibrary|PhotoLibraryAdd|Location[A-Za-z]*)UsageDescription' || true)"
+if [[ -n "$forbidden" ]]; then
+  echo "FAIL Info.plist requests forbidden permissions: $forbidden"; fail=1
+else
+  echo "ok   Info.plist requests no Photos or Location access"
+fi
+
 xcrun simctl boot "$SIM" 2>/dev/null || true
 xcrun simctl uninstall "$SIM" "$BUNDLE" 2>/dev/null || true
 xcrun simctl keychain "$SIM" reset
@@ -45,7 +65,6 @@ xcrun simctl launch "$SIM" com.apple.Preferences >/dev/null
 sleep 4
 
 C="$(xcrun simctl get_app_container "$SIM" "$BUNDLE" data)"
-fail=0
 
 n=0
 for f in "$C"/Documents/*.age; do
