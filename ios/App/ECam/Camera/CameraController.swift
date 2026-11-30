@@ -8,15 +8,37 @@ import Foundation
 /// - JPEG bytes come from `AVCapturePhoto.fileDataRepresentation()` in memory.
 /// - They are encrypted immediately in the delegate callback, and only the
 ///   ciphertext is written, via `CaptureStore`.
-/// - No Live Photo, depth, embedded thumbnail, or preview image is requested,
-///   so nothing else derived from the image is produced.
+/// - No Live Photo, depth, matte, per-lens (constituent) photo, embedded
+///   thumbnail, or preview image is requested, so nothing else derived from
+///   the image is produced. `applyPhotoOutputPolicy()` re-asserts this after
+///   every device change, since virtual multi-lens devices support several of
+///   these.
 ///
-/// Thread safety: all session configuration and the in-flight delegate table
-/// are confined to `sessionQueue`; that is the invariant behind
+/// Cameras: the back camera is the best virtual device available (triple,
+/// dual-wide, dual, or wide only), which switches lenses automatically as the
+/// zoom factor changes, like the system Camera app. The front camera is the
+/// front wide-angle camera. Every launch starts on the back camera at 1×.
+///
+/// Thread safety: all session configuration, device state, and the in-flight
+/// delegate table are confined to `sessionQueue`; that is the invariant behind
 /// `@unchecked Sendable`.
 final class CameraController: NSObject, @unchecked Sendable {
+    enum Position: Sendable, Equatable {
+        case back, front
+
+        var other: Position { self == .back ? .front : .back }
+    }
+
+    /// What the UI needs to know about the active camera.
+    struct State: Sendable, Equatable {
+        let position: Position
+        let lenses: LensOptions
+        let zoomFactor: CGFloat
+        let canSwitchPosition: Bool
+    }
+
     enum Status: Sendable {
-        case running
+        case running(State)
         case unavailable  // no camera (e.g. simulator) or configuration failed
     }
 
@@ -38,14 +60,22 @@ final class CameraController: NSObject, @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "ecam.camera.session")
     private var isConfigured = false
     private var configurationFailed = false
-    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var input: AVCaptureDeviceInput?
+    private var position: Position = .back
+    private var lenses: LensOptions = .single
+    /// Orients saved photos; follows the active device.
+    private var captureRotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    /// Drives control rotation in the UI. Always tied to the back wide camera
+    /// so the UI behaves the same whichever camera is active (capture angles
+    /// for the front camera differ).
+    private var uiRotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
     private var rotationHandler: (@MainActor @Sendable (CGFloat) -> Void)?
     private var inFlight: [Int64: PhotoCaptureDelegate] = [:]
 
-    /// Reports the horizon-level capture rotation angle on the main actor,
-    /// immediately once known and then whenever the phone is turned. This is
-    /// the angle applied to saved photos, so UI driven by it matches them.
+    /// Reports the back camera's horizon-level capture rotation angle on the
+    /// main actor, immediately once known and then whenever the phone is
+    /// turned. See `ControlRotation`.
     func setRotationHandler(_ handler: @escaping @MainActor @Sendable (CGFloat) -> Void) {
         sessionQueue.async { [self] in
             rotationHandler = handler
@@ -55,8 +85,8 @@ final class CameraController: NSObject, @unchecked Sendable {
 
     /// Runs on `sessionQueue`.
     private func observeRotation() {
-        guard let rotationCoordinator, let handler = rotationHandler else { return }
-        rotationObservation = rotationCoordinator.observe(
+        guard let uiRotationCoordinator, let handler = rotationHandler else { return }
+        rotationObservation = uiRotationCoordinator.observe(
             \.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]
         ) { coordinator, _ in
             let angle = coordinator.videoRotationAngleForHorizonLevelCapture
@@ -77,7 +107,11 @@ final class CameraController: NSObject, @unchecked Sendable {
             if !session.isRunning {
                 session.startRunning()
             }
-            completion(session.isRunning ? .running : .unavailable)
+            if session.isRunning, let state = currentState() {
+                completion(.running(state))
+            } else {
+                completion(.unavailable)
+            }
         }
     }
 
@@ -85,6 +119,62 @@ final class CameraController: NSObject, @unchecked Sendable {
         sessionQueue.async { [self] in
             if session.isRunning {
                 session.stopRunning()
+            }
+        }
+    }
+
+    /// Switches between the back and front cameras. `completion` receives the
+    /// new state, or nil if the switch wasn't possible (the previous camera
+    /// stays active).
+    func switchPosition(completion: @escaping @Sendable (State?) -> Void) {
+        sessionQueue.async { [self] in
+            guard isConfigured, let current = input,
+                  let device = Self.device(for: position.other),
+                  let newInput = try? AVCaptureDeviceInput(device: device)
+            else {
+                completion(nil)
+                return
+            }
+
+            session.beginConfiguration()
+            session.removeInput(current)
+            if session.canAddInput(newInput) {
+                session.addInput(newInput)
+                input = newInput
+                position = position.other
+            } else {
+                session.addInput(current)
+            }
+            applyPhotoOutputPolicy()
+            session.commitConfiguration()
+
+            if let device = input?.device, device !== current.device {
+                activate(device)
+                completion(currentState())
+            } else {
+                completion(nil)
+            }
+        }
+    }
+
+    /// Sets the zoom factor on the active device, clamped to its usable range.
+    /// `animated` ramps smoothly (for lens buttons); otherwise it jumps (for
+    /// pinch gestures, which call this continuously).
+    func setZoom(_ factor: CGFloat, animated: Bool) {
+        sessionQueue.async { [self] in
+            guard let device = input?.device else { return }
+            let target = lenses.clamp(factor)
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                if animated {
+                    device.ramp(toVideoZoomFactor: target, withRate: 8)
+                } else {
+                    device.cancelVideoZoomRamp()
+                    device.videoZoomFactor = target
+                }
+            } catch {
+                // Zoom is best effort; the camera keeps working at its current zoom.
             }
         }
     }
@@ -113,13 +203,21 @@ final class CameraController: NSObject, @unchecked Sendable {
             }
             settings.photoQualityPrioritization = .balanced
             settings.flashMode = .off
-            // Explicitly none of: livePhotoMovieFileURL, depth data, embedded
-            // thumbnail, preview photo. Each would produce extra image-derived data.
+            // Explicitly none of: livePhotoMovieFileURL, depth data, mattes,
+            // constituent photos, embedded thumbnail, preview photo. Each would
+            // produce extra image-derived data.
 
-            if let connection = photoOutput.connection(with: .video),
-               let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
-               connection.isVideoRotationAngleSupported(angle) {
-                connection.videoRotationAngle = angle
+            if let connection = photoOutput.connection(with: .video) {
+                if let angle = captureRotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
+                   connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+                // Save front-camera photos unmirrored (as the scene really is),
+                // matching the system default. The preview stays mirrored.
+                if connection.isVideoMirroringSupported {
+                    connection.automaticallyAdjustsVideoMirroring = false
+                    connection.isVideoMirrored = false
+                }
             }
 
             let id = settings.uniqueID
@@ -138,20 +236,50 @@ final class CameraController: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Runs on `sessionQueue`. Returns false if no usable camera exists.
+    // MARK: Configuration (all on sessionQueue)
+
+    /// Returns false if no usable camera exists.
     private func configure() -> Bool {
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-              let input = try? AVCaptureDeviceInput(device: device)
+        guard let device = Self.device(for: .back),
+              let newInput = try? AVCaptureDeviceInput(device: device)
         else { return false }
 
         session.beginConfiguration()
-        defer { session.commitConfiguration() }
-
         session.sessionPreset = .photo
-        guard session.canAddInput(input), session.canAddOutput(photoOutput) else { return false }
-        session.addInput(input)
+        guard session.canAddInput(newInput), session.canAddOutput(photoOutput) else {
+            session.commitConfiguration()
+            return false
+        }
+        session.addInput(newInput)
         session.addOutput(photoOutput)
+        applyPhotoOutputPolicy()
+        session.commitConfiguration()
 
+        input = newInput
+        position = .back
+        activate(device)
+
+        if let backWide = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) {
+            uiRotationCoordinator = AVCaptureDevice.RotationCoordinator(device: backWide, previewLayer: nil)
+            observeRotation()
+        }
+        return true
+    }
+
+    /// Sets up per-device state after `device` becomes the session's input.
+    private func activate(_ device: AVCaptureDevice) {
+        lenses = Self.lensOptions(for: device)
+        captureRotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        if (try? device.lockForConfiguration()) != nil {
+            device.videoZoomFactor = lenses.clamp(lenses.defaultFactor)
+            device.unlockForConfiguration()
+        }
+    }
+
+    /// Disables every photo output feature that would produce image data
+    /// beyond the single JPEG. Support varies by device, so this runs inside
+    /// each configuration change, after the input is set.
+    private func applyPhotoOutputPolicy() {
         photoOutput.maxPhotoQualityPrioritization = .quality
         if photoOutput.isLivePhotoCaptureSupported {
             photoOutput.isLivePhotoCaptureEnabled = false
@@ -159,10 +287,55 @@ final class CameraController: NSObject, @unchecked Sendable {
         if photoOutput.isDepthDataDeliverySupported {
             photoOutput.isDepthDataDeliveryEnabled = false
         }
+        if photoOutput.isPortraitEffectsMatteDeliverySupported {
+            photoOutput.isPortraitEffectsMatteDeliveryEnabled = false
+        }
+        photoOutput.enabledSemanticSegmentationMatteTypes = []
+        if photoOutput.isVirtualDeviceConstituentPhotoDeliverySupported {
+            photoOutput.isVirtualDeviceConstituentPhotoDeliveryEnabled = false
+        }
+    }
 
-        rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
-        observeRotation()
-        return true
+    private func currentState() -> State? {
+        guard let device = input?.device else { return nil }
+        return State(
+            position: position,
+            lenses: lenses,
+            zoomFactor: device.videoZoomFactor,
+            canSwitchPosition: Self.device(for: position.other) != nil
+        )
+    }
+
+    /// The best camera for a position. Back: a virtual multi-lens device if
+    /// available, so lens switching follows zoom. Front: the wide-angle camera
+    /// (not TrueDepth, to keep depth features out of the pipeline entirely).
+    static func device(for position: Position) -> AVCaptureDevice? {
+        switch position {
+        case .back:
+            let preference: [AVCaptureDevice.DeviceType] = [
+                .builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera,
+            ]
+            for type in preference {
+                if let device = AVCaptureDevice.default(type, for: .video, position: .back) {
+                    return device
+                }
+            }
+            return nil
+        case .front:
+            return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
+        }
+    }
+
+    static func lensOptions(for device: AVCaptureDevice) -> LensOptions {
+        let constituents = device.constituentDevices
+        guard device.isVirtualDevice, !constituents.isEmpty else {
+            return LensOptions(ultraWideFirst: false, switchOverFactors: [], deviceMaxFactor: device.maxAvailableVideoZoomFactor)
+        }
+        return LensOptions(
+            ultraWideFirst: constituents.first?.deviceType == .builtInUltraWideCamera,
+            switchOverFactors: device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) },
+            deviceMaxFactor: device.maxAvailableVideoZoomFactor
+        )
     }
 }
 

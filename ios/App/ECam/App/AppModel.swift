@@ -23,6 +23,10 @@ final class AppModel {
     /// Accumulated clockwise rotation (degrees) that keeps control icons
     /// upright as the phone turns. See `ControlRotation`.
     private(set) var controlRotation: Double = 0
+    /// The active camera (position, lenses, zoom), once running.
+    private(set) var cameraState: CameraController.State?
+    /// Whether a front/back switch is in progress (disables the switch button).
+    private(set) var isSwitchingCamera = false
     var activeSheet: Sheet?
     var alertMessage: String?
 
@@ -111,10 +115,45 @@ final class AppModel {
                 Task { @MainActor in
                     // Ignore a late result if the camera was stopped meanwhile.
                     guard self.cameraStatus == .starting else { return }
-                    self.cameraStatus = status == .running ? .running : .unavailable
+                    switch status {
+                    case .running(let state):
+                        self.cameraState = state
+                        self.cameraStatus = .running
+                    case .unavailable:
+                        self.cameraStatus = .unavailable
+                    }
                 }
             }
         }
+    }
+
+    /// Switches between the back and front cameras.
+    func switchCamera() {
+        guard cameraStatus == .running, !isSwitchingCamera else { return }
+        isSwitchingCamera = true
+        camera.switchPosition { state in
+            Task { @MainActor in
+                if let state { self.cameraState = state }
+                self.isSwitchingCamera = false
+            }
+        }
+    }
+
+    /// Moves to a lens button's zoom, ramping smoothly.
+    func selectZoom(_ option: ZoomOption) {
+        setZoom(option.factor, animated: true)
+    }
+
+    /// Sets the zoom directly (pinch gestures). The factor is clamped to the
+    /// active camera's range.
+    func setZoom(_ factor: CGFloat, animated: Bool = false) {
+        guard let state = cameraState else { return }
+        let clamped = state.lenses.clamp(factor)
+        cameraState = CameraController.State(
+            position: state.position, lenses: state.lenses,
+            zoomFactor: clamped, canSwitchPosition: state.canSwitchPosition
+        )
+        camera.setZoom(clamped, animated: animated)
     }
 
     func capture() {

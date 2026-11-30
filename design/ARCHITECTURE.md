@@ -56,7 +56,9 @@ display     = 5 groups of 4 hex chars, e.g. "3f9a 0c12 77be 91d4 e605"
 
 ### Capture pipeline
 
-1. `AVCaptureSession` with `AVCapturePhotoOutput`, capturing JPEG (`AVVideoCodecType.jpeg`) for broad desktop compatibility. Live Photos disabled. No movie outputs.
+1. `AVCaptureSession` with `AVCapturePhotoOutput`, capturing JPEG (`AVVideoCodecType.jpeg`) for broad desktop compatibility. Live Photos, depth, portrait and segmentation mattes, and per-lens (constituent) photo delivery are explicitly disabled after every device change. No movie outputs.
+   - **Cameras.** The back camera is the best virtual device available (triple, then dual-wide, dual, wide only). iOS picks the physical lens from the zoom factor, as in the system Camera app: lens buttons (e.g. 0.5 / 1× / 3) set the zoom, and pinch zooms between them. iOS may use a cropped wide lens instead of the telephoto, for example in low light. The front camera is the front wide-angle camera, not TrueDepth, which keeps depth features out entirely. Front photos are saved unmirrored. Every launch starts on the back camera at 1×; no camera choice is persisted.
+   - **HDR gain maps.** iOS may add an HDR gain map to a capture: a small greyscale auxiliary image appended after the main JPEG and referenced by an MPF segment. It is part of the encrypted file, so nothing about plaintext at rest changes. `ecam decrypt --strip-metadata` removes it.
 2. On shutter: `capturePhoto(with:delegate:)`. In `photoOutput(_:didFinishProcessingPhoto:error:)`, take `photo.fileDataRepresentation()` as in-memory `Data`.
 3. Encrypt that `Data` in memory to all recipients (see *age encryption*).
 4. Write the ciphertext atomically to `Documents/<random-uuid>.age` with `FileProtectionType.complete`.

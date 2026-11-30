@@ -5,6 +5,8 @@ struct CameraScreen: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flash = false
+    /// Zoom factor when the current pinch began.
+    @State private var pinchStartFactor: CGFloat?
 
     var body: some View {
         ZStack {
@@ -13,6 +15,7 @@ struct CameraScreen: View {
             PreviewView(session: model.camera.session)
                 .ignoresSafeArea()
                 .opacity(model.cameraStatus == .running ? 1 : 0)
+                .gesture(pinchToZoom)
 
             statusOverlay
                 .upright(model.controlRotation, animated: !reduceMotion)
@@ -23,8 +26,14 @@ struct CameraScreen: View {
                 .opacity(flash ? 0.8 : 0)
                 .allowsHitTesting(false)
 
-            VStack {
+            VStack(spacing: 16) {
+                HStack {
+                    Spacer()
+                    keysButton
+                }
+                .padding(.horizontal, 20)
                 Spacer()
+                lensButtons
                 controls
             }
         }
@@ -105,19 +114,87 @@ struct CameraScreen: View {
 
             Spacer()
 
-            Button {
-                model.activeSheet = .keys
-            } label: {
-                Image(systemName: "key")
-                    .font(.title)
-                    .frame(width: 56, height: 56)
-                    .upright(model.controlRotation, animated: !reduceMotion)
-            }
-            .accessibilityLabel("Public keys")
+            switchCameraButton
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 32)
         .padding(.bottom, 24)
+    }
+
+    private var keysButton: some View {
+        Button {
+            model.activeSheet = .keys
+        } label: {
+            Image(systemName: "key")
+                .font(.title2)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.black.opacity(0.35)))
+                .upright(model.controlRotation, animated: !reduceMotion)
+        }
+        .foregroundStyle(.white)
+        .accessibilityLabel("Public keys")
+    }
+
+    @ViewBuilder
+    private var switchCameraButton: some View {
+        let state = model.cameraState
+        let available = model.cameraStatus == .running && state?.canSwitchPosition == true
+        Button {
+            model.switchCamera()
+        } label: {
+            Image(systemName: "arrow.triangle.2.circlepath.camera")
+                .font(.title)
+                .frame(width: 56, height: 56)
+                .upright(model.controlRotation, animated: !reduceMotion)
+        }
+        .disabled(!available || model.isSwitchingCamera)
+        // Keep the slot so the shutter stays centered when switching isn't possible.
+        .opacity(available ? 1 : 0)
+        .accessibilityLabel(state?.position == .front ? "Switch to back camera" : "Switch to front camera")
+        .accessibilityHidden(!available)
+    }
+
+    /// Lens buttons (e.g. 0.5, 1×, 3), shown when the active camera has more
+    /// than one lens. The active button shows the current zoom, including
+    /// values between lenses while pinching.
+    @ViewBuilder
+    private var lensButtons: some View {
+        if model.cameraStatus == .running, let state = model.cameraState, state.lenses.options.count > 1 {
+            let active = state.lenses.activeOption(for: state.zoomFactor)
+            HStack(spacing: 6) {
+                ForEach(state.lenses.options) { option in
+                    let isActive = option == active
+                    let value = isActive ? state.lenses.display(for: state.zoomFactor) : option.display
+                    Button {
+                        model.selectZoom(option)
+                    } label: {
+                        Text(LensOptions.label(value) + (isActive ? "×" : ""))
+                            .font(.system(size: isActive ? 13 : 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(isActive ? .yellow : .white)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(.black.opacity(0.45)))
+                            .upright(model.controlRotation, animated: !reduceMotion)
+                    }
+                    .accessibilityLabel("Zoom \(LensOptions.label(option.display)) times")
+                    .accessibilityAddTraits(isActive ? .isSelected : [])
+                }
+            }
+            .padding(4)
+            .background(Capsule().fill(.black.opacity(0.25)))
+        }
+    }
+
+    private var pinchToZoom: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                guard let state = model.cameraState else { return }
+                let start = pinchStartFactor ?? state.zoomFactor
+                pinchStartFactor = start
+                model.setZoom(start * value.magnification)
+            }
+            .onEnded { _ in
+                pinchStartFactor = nil
+            }
     }
 }
 

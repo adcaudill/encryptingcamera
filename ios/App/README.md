@@ -50,6 +50,7 @@ The simulator has no camera. Debug simulator builds therefore show a **Simulate 
 - Only `.age` files contain image data, and they're unreadable while the phone is locked.
 - Every capture decrypts with `ecam` and displays upright in all four orientations.
 - The app-switcher snapshots contain only the lock cover. On devices, iOS stores these as ASTC textures in an Apple-specific container that macOS can't open. Counting constant-colour ASTC blocks shows whether a snapshot is a flat cover (about 99.9% constant) or camera content (almost none constant).
-- `ecam decrypt --strip-metadata` removes device, lens, software, capture time, time zone, and Apple MakerNote metadata from real captures and keeps orientation.
+- `ecam decrypt --strip-metadata` removes device, lens, software, capture time, time zone, and Apple MakerNote metadata from real captures and keeps orientation. It also removes the HDR gain map that iOS appends to some captures.
+- Camera switching: EXIF lens data shows which physical camera took each photo (ultra wide, wide, front). Each shot produces exactly one JPEG. Front-camera photos are saved unmirrored (text reads correctly).
 
 Repeat these checks after changes to capture, storage, or anything that displays content.
