@@ -127,16 +127,21 @@ Also needed: a bech32 decoder (recipient parsing) and unpadded base64 for the he
 
 | Command | Behavior |
 | --- | --- |
-| `ecam init` | Generate an X25519 identity. Store it encrypted with a passphrase (age scrypt) in the OS config dir, or at `--identity <path>`. Refuse to overwrite an existing one |
-| `ecam key` | Print the recipient, its fingerprint, and a terminal QR code. `--png <path>` for a QR image |
-| `ecam decrypt <in-dir> --out <out-dir>` | Prompt for the passphrase once, decrypt all `.age` files, write images named by EXIF capture time (falling back to the original name). Never overwrite. Optional `--strip-metadata` |
+| `ecam init` | Generate an X25519 identity and store it passphrase-encrypted (age scrypt, minimum 8 characters) in the OS config dir, or at `--identity <path>`. Never overwrites an existing identity |
+| `ecam key` | Decrypt the identity, then print a terminal QR code of the recipient, the recipient, and its fingerprint. `--png <path>` also writes a QR image |
+| `ecam decrypt --out <out-dir> <in-dir>` | Prompt for the passphrase once and decrypt every `.age` file. Optional `--strip-metadata` |
 | `ecam fingerprint <recipient>` | Compute the fingerprint for any recipient (verification helper) |
 
 Notes:
 
+- **Identity file:** a standard age-keygen identity encrypted with an age passphrase recipient, so `age -d -i identity.age photo.age` works with stock age and users never depend on `ecam` to recover photos. Only this one file exists. `ecam key` derives the public key from it (and so asks for the passphrase) rather than reading a separate public-key file that could drift from, or be swapped independently of, the private key.
+- **Decrypt output:** named `<YYYYMMDD-HHMMSS>_<source name>.jpg` from the EXIF capture time, otherwise `<source name>.jpg` (`.bin` for non-JPEG content). Names are deterministic, so re-runs skip identical existing files. A differing existing file is reported as a failure and never overwritten. Each file is fully decrypted and authenticated in memory before anything is written, so a corrupt file never produces partial output. One failure doesn't stop the batch.
+- **Metadata stripping** works on JPEG segments without re-encoding the image. It keeps JFIF, the ICC profile, the Adobe color-transform marker, all decoding tables and scan data, and the orientation (re-emitted as a minimal EXIF block with only that tag). It drops all other EXIF (GPS, capture time, device make/model/serial), XMP, MPF, IPTC/Photoshop, other APPn segments, comments, and everything after the primary image's EOI (iPhone gain maps and other secondary images, which carry their own metadata). The parser is fuzzed.
+- **Non-interactive use:** when stdin isn't a terminal, passphrases are read one per line from stdin.
 - Because files are plain age, `age -d` remains a fully supported alternative. The CLI adds safe defaults and convenience.
-- Metadata stripping: JPEG is simple (drop APP1/EXIF and XMP segments). The iOS app captures JPEG only, so HEIC support is not needed unless HEIC capture is added later.
+- The iOS app captures JPEG only, so metadata stripping doesn't handle HEIC. It would need adding if HEIC capture is ever added.
 - Hardware-backed identities (age plugins: YubiKey, Secure Enclave) are deferred. They need new recipient types on iOS.
+- **Verification:** `cli/Scripts/e2e.sh` (run in CI) checks init/key/decrypt against the built binary. It confirms the QR code decodes to the recipient, that files encrypted by stock age and by the Swift AgeEncrypt library both decrypt, that stripping removes GPS, and that stock age can decrypt using `ecam`'s identity file.
 
 ## Decisions log
 

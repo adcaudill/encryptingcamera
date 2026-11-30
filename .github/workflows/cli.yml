@@ -1,0 +1,83 @@
+name: CLI
+
+on:
+  push:
+    branches: [main]
+    paths: ["cli/**", "!**/*.md", ".github/workflows/cli.yml"]
+  pull_request:
+    paths: ["cli/**", "!**/*.md", ".github/workflows/cli.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq zbar-tools
+          go install filippo.io/age/cmd/...@v1.3.2
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Unit tests
+        run: go test ./...
+
+      - name: Fuzz JPEG parser (short)
+        run: |
+          go test -run=NONE -fuzz=FuzzStrip -fuzztime=30s ./internal/jpegmeta
+          go test -run=NONE -fuzz=FuzzParseTIFF -fuzztime=15s ./internal/jpegmeta
+
+      - name: End-to-end
+        run: Scripts/e2e.sh
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64]
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Build ${{ matrix.target }}
+        run: |
+          GOOS="${TARGET%/*}" GOARCH="${TARGET#*/}" go build -o /dev/null ./cmd/ecam
+        env:
+          TARGET: ${{ matrix.target }}
+
+  windows-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: Unit tests
+        run: go test ./...
