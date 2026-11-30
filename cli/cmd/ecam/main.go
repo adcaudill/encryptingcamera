@@ -254,10 +254,40 @@ func cmdFingerprint(args []string) error {
 	if len(args) != 1 {
 		return errors.New("usage: ecam fingerprint RECIPIENT")
 	}
-	r := strings.TrimSpace(args[0])
-	if _, err := age.ParseX25519Recipient(strings.ToLower(r)); err != nil {
-		return fmt.Errorf("invalid age public key: %w", err)
+	r, err := parseRecipient(args[0])
+	if err != nil {
+		return err
 	}
 	fmt.Println(fingerprint.Of(r))
 	return nil
+}
+
+// parseRecipient validates an age X25519 recipient and returns its canonical
+// lowercase form, applying the same rules as the iOS app: only surrounding
+// ASCII whitespace is trimmed, either all-lowercase or all-uppercase is
+// accepted, and any non-ASCII character is rejected. Unicode-aware trimming
+// or lowercasing would accept look-alikes such as U+212A KELVIN SIGN (which
+// lowercases to 'k') or a hidden U+200B, and report the real key's fingerprint
+// for them.
+func parseRecipient(s string) (string, error) {
+	s = strings.Trim(s, " \t\n\v\f\r")
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return "", errors.New("invalid age public key: contains non-ASCII characters")
+		}
+	}
+	lower := strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, s)
+	if lower != s && strings.ToUpper(s) != s {
+		return "", errors.New("invalid age public key: mixed case")
+	}
+	r, err := age.ParseX25519Recipient(lower)
+	if err != nil {
+		return "", fmt.Errorf("invalid age public key: %w", err)
+	}
+	return r.String(), nil
 }
