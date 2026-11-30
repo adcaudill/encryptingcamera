@@ -1,0 +1,154 @@
+# Architecture
+
+## Overview
+
+```
+┌──────────────────────┐   QR: age1… recipient    ┌──────────────────────┐
+│  Desktop CLI (Go)    │ ───────────────────────▶ │  iOS app (Swift)     │
+│  - generate identity │                          │  - store recipient   │
+│  - show QR + fpr     │                          │  - capture photo     │
+│  - decrypt folder    │ ◀─────────────────────── │  - encrypt in memory │
+└──────────────────────┘   .age files via any     │  - write ciphertext  │
+                           transport (Files app,  └──────────────────────┘
+                           USB, AirDrop, cloud…)
+```
+
+Two components, one repo:
+
+```
+design/   internal design docs (this folder)
+ios/      iOS app (Swift, SwiftUI, AVFoundation, CryptoKit)
+cli/      desktop CLI (Go, filippo.io/age)
+docs/     future GitHub Pages user documentation
+```
+
+## Design principles
+
+1. **The file format is plain age.** One capture → one standard age v1 file whose payload is the unmodified JPEG bytes as produced by the camera. `age -d -i key.txt photo.age > photo.jpg` must always work. No custom container, no lock-in.
+2. **The phone only encrypts.** No private keys, no decryption code, no parsing of ciphertext.
+3. **Minimal dependencies.** iOS uses Apple frameworks only. The CLI uses the reference age library.
+4. **Transport-agnostic.** The phone produces a folder of `.age` files. The desktop consumes a folder of `.age` files. How they get from one to the other is the user's choice.
+
+## Key exchange
+
+- The desktop CLI generates an age X25519 identity (`AGE-SECRET-KEY-1…`) and derives the recipient (`age1…`).
+- The CLI displays the recipient as a QR code in the terminal, along with its fingerprint.
+- **QR payload:** the bare recipient string, with no wrapper or URI scheme, so any existing age key works. The CLI may encode it uppercased so the QR can use alphanumeric mode (smaller code). Bech32 is case-insensitive, so the app accepts either case and stores it lowercased.
+- The iOS app scans the QR code, validates the recipient (bech32 HRP `age`, checksum, 32-byte X25519 point), shows the fingerprint, and asks the user to confirm it matches the desktop.
+- The app supports **multiple recipients** (e.g. personal key + editor's key + offline backup key). Each file is encrypted to all configured recipients.
+
+### Fingerprint
+
+age does not define one, so we define it:
+
+```
+fingerprint = hex(SHA-256(lowercase recipient string))[0:20]
+display     = 5 groups of 4 hex chars, e.g. "3f9a 0c12 77be 91d4 e605"
+```
+
+80 bits is plenty for a visual comparison against a key swap. Both apps must implement this identically; it is covered by shared test vectors.
+
+## iOS app
+
+**Target:** iOS 17+. SwiftUI + AVFoundation + CryptoKit. No third-party packages.
+
+**Distribution:** Apple App Store.
+
+### Capture pipeline
+
+1. `AVCaptureSession` with `AVCapturePhotoOutput`, capturing JPEG (`AVVideoCodecType.jpeg`) for broad desktop compatibility. Live Photos disabled. No movie outputs.
+2. On shutter: `capturePhoto(with:delegate:)`. In `photoOutput(_:didFinishProcessingPhoto:error:)`, take `photo.fileDataRepresentation()` as in-memory `Data`.
+3. Encrypt that `Data` in memory to all recipients (see *age encryption*).
+4. Write the ciphertext atomically to `Documents/<random-uuid>.age` with `FileProtectionType.complete`.
+5. Release the plaintext buffer. Overwrite buffers we own where possible (best effort).
+6. Feedback to the user: shutter animation + capture counter. **No image preview in v1.** This avoids holding plaintext for display and removes a class of caching and snapshot risks.
+
+### Plaintext hygiene rules
+
+These are hard rules. Code review checks against them:
+
+- Never link PhotoKit or request Photos permission. No `UIImageWriteToSavedPhotosAlbum`.
+- Never use `UIImagePickerController`.
+- Never request location permission (keeps GPS out of EXIF).
+- Never write image bytes to disk unencrypted: no temp files, no `URLCache`, no `UIImage` caches, no debug dumps.
+- Never put image data on the pasteboard.
+- Cover the UI (opaque view, camera preview hidden) on `sceneWillResignActive`, so app-switcher snapshots contain no camera content.
+- No logging of anything derived from image content. No analytics or crash-reporting SDKs.
+- No networking code of our own.
+
+Verification: a test procedure that captures photos, then diffs the app container (and, where possible, a full device backup or filesystem image) to check that only `.age` files appear.
+
+### Storage and transfer (v1: Files app)
+
+- Ciphertext lives directly in the app's `Documents/` directory. `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` are set, so the files show up in the Files app ("On My iPhone → <App>"). From there the user can move them to any File Provider (iCloud Drive, Proton Drive, SMB, a USB drive), AirDrop them, or pull them via Finder over USB.
+- The in-app share sheet offers the same for selected or all files.
+- `Documents/` is marked `isExcludedFromBackup`, so ciphertext does not land in iCloud or computer backups by default.
+- App state (recipients, settings) lives outside `Documents/` so it never appears in Files. Recipients are stored in the Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not secret, but this prevents migration to other devices via backup and gives integrity against casual tampering).
+- **Delete after transfer:** a one-tap "delete all captures" in-app, plus a confirmation-gated option after a share-sheet export completes.
+- Filenames are random UUIDs. Capture time is in the EXIF inside the ciphertext. The CLI can rename on decrypt.
+
+Other transports (automatic iCloud sync, etc.) are deferred.
+
+### age encryption (Swift, encrypt-only)
+
+A small, self-contained module implementing only what is needed to *produce* age v1 files for X25519 recipients. Everything maps onto CryptoKit:
+
+| age step | CryptoKit |
+| --- | --- |
+| 16-byte random file key | `SystemRandomNumberGenerator` / `SecRandomCopyBytes` |
+| Ephemeral X25519 key, ECDH with recipient | `Curve25519.KeyAgreement` |
+| Wrap key: HKDF-SHA256(shared, salt = ephemeral share ‖ recipient, info = `age-encryption.org/v1/X25519`) | `HKDF<SHA256>` |
+| Wrap file key: ChaCha20-Poly1305, zero nonce | `ChaChaPoly` |
+| Header MAC: HMAC-SHA256 keyed by HKDF(file key, info = `header`) | `HMAC<SHA256>`, `HKDF<SHA256>` |
+| Payload: 16-byte nonce, key = HKDF(file key, salt = nonce, info = `payload`), STREAM with 64 KiB chunks, nonce = 11-byte BE counter ‖ last-chunk flag | `HKDF<SHA256>`, `ChaChaPoly` |
+
+Also needed: a bech32 decoder (recipient parsing) and unpadded base64 for the header. Reject an all-zero ECDH shared secret, as the spec requires.
+
+**Assurance:**
+
+- Unit tests against the C2SP CCTV age test vectors. Encrypt-side vectors need deterministic randomness, so the module takes an injectable RNG for tests only.
+- CI interop test: Swift encrypts random payloads (including empty, exactly 64 KiB, and 64 KiB ± 1), Go/`age` decrypts and compares.
+- Fuzz the recipient/QR parser, the only untrusted input on the phone.
+
+**Post-quantum readiness** (not built in v1):
+
+- Recipient handling sits behind a `Recipient` protocol that produces stanzas. Adding a hybrid ML-KEM-768 + X25519 recipient type later is a new conformer, not a refactor.
+- The bech32 decoder must not enforce BIP-173's 90-character limit (age doesn't, and PQ recipients are much longer).
+- The QR scanner and storage must handle recipients of a few KB.
+- PQ will likely raise the minimum iOS version (CryptoKit ML-KEM requires iOS 26).
+
+## Desktop CLI
+
+**Language:** Go, using `filippo.io/age`. Single static binary for macOS, Windows, Linux.
+
+**Name:** `ecam`.
+
+| Command | Behavior |
+| --- | --- |
+| `ecam init` | Generate an X25519 identity. Store it encrypted with a passphrase (age scrypt) in the OS config dir, or at `--identity <path>`. Refuse to overwrite an existing one |
+| `ecam key` | Print the recipient, its fingerprint, and a terminal QR code. `--png <path>` for a QR image |
+| `ecam decrypt <in-dir> --out <out-dir>` | Prompt for the passphrase once, decrypt all `.age` files, write images named by EXIF capture time (falling back to the original name). Never overwrite. Optional `--strip-metadata` |
+| `ecam fingerprint <recipient>` | Compute the fingerprint for any recipient (verification helper) |
+
+Notes:
+
+- Because files are plain age, `age -d` remains a fully supported alternative. The CLI adds safe defaults and convenience.
+- Metadata stripping: JPEG is simple (drop APP1/EXIF and XMP segments). The iOS app captures JPEG only, so HEIC support is not needed unless HEIC capture is added later.
+- Hardware-backed identities (age plugins: YubiKey, Secure Enclave) are deferred. They need new recipient types on iOS.
+
+## Decisions log
+
+| # | Decision | Rationale |
+| --- | --- | --- |
+| D1 | Use age v1 as the file format and key format | Standard, audited, simple; enables a trivial desktop side and interoperability |
+| D2 | Native Swift encrypt-only age on CryptoKit (no gomobile/uniffi) | Minimal binary and dependencies; phone never parses ciphertext; verified by vectors + interop |
+| D3 | X25519 only in v1; architect for hybrid PQ later | Keep v1 small; PQ recipients add size/iOS-version costs |
+| D4 | Photos only; no video | Safe video capture requires custom streaming encryption, and no viable path is planned |
+| D5 | Files-app folder as the default (and v1-only) transport | Near-zero code, user picks a transport fitting their threat model, works with any desktop OS |
+| D6 | QR payload is the bare `age1…` recipient | Interop with existing age keys; no proprietary format |
+| D7 | No post-capture image preview in v1 | Avoids holding/displaying plaintext and related caching risk |
+| D8 | Desktop CLI in Go with `filippo.io/age` | Reference implementation, easy static cross-compilation |
+| D9 | Design docs in `design/`; `docs/` reserved for GitHub Pages | Keep internal design separate from user docs |
+| D10 | Minimum iOS 17 | Nothing in v1 needs newer; covers most devices still receiving updates |
+| D11 | Capture JPEG only | Universal desktop support and simple metadata stripping; HEIC can be added on demand |
+| D12 | Distribute via the App Store | Widest reach and simplest install for the target users |
