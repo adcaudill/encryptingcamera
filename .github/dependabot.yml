@@ -1,0 +1,45 @@
+# Dependabot version updates. Security updates are enabled separately in the
+# repository settings and are not affected by the schedule or grouping here.
+#
+# Swift is intentionally absent: the iOS app and AgeEncrypt have no
+# third-party dependencies, and that's a design rule (see ios/README.md).
+version: 2
+
+updates:
+  # ecam desktop CLI (shipped to users).
+  - package-ecosystem: gomod
+    directory: /cli
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "cli"
+    groups:
+      cli-go:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Interop test harness for AgeEncrypt (test-only, never shipped).
+  - package-ecosystem: gomod
+    directory: /ios/AgeEncrypt/Interop
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "interop"
+    groups:
+      interop-go:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # GitHub Actions used by the CI workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
