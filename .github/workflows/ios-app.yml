@@ -1,0 +1,40 @@
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios-app.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios-app.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios/App
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools
+        run: brew install xcodegen age
+
+      - name: Pick simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = [d for rt in json.load(sys.stdin)["devices"].values() for d in rt if d["name"].startswith("iPhone")]
+          print(devs[0]["udid"])')
+          echo "SIM=$udid" >> "$GITHUB_ENV"
+
+      - name: Generate project
+        run: xcodegen
+
+      - name: Unit tests
+        run: xcodebuild -project ECam.xcodeproj -scheme ECam -destination "id=$SIM" -quiet test
+
+      - name: End-to-end plaintext check
+        run: Scripts/e2e-simulator.sh "$SIM"

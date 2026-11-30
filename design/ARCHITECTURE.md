@@ -76,7 +76,7 @@ These are hard rules. Code review checks against them:
 - No logging of anything derived from image content. No analytics or crash-reporting SDKs.
 - No networking code of our own.
 
-Verification: a test procedure that captures photos, then diffs the app container (and, where possible, a full device backup or filesystem image) to check that only `.age` files appear.
+Verification: `ios/App/Scripts/e2e-simulator.sh` (run in CI) runs captures through the real encrypt-and-store path on the simulator. It checks that every file decrypts with the stock `age` CLI, that no JPEG data exists anywhere else in the app container, and it exports app-switcher snapshots for review. The simulator has no camera, so the same checks must also be done on a physical device, ideally against a full device backup or filesystem image as well.
 
 ### Storage and transfer (v1: Files app)
 
