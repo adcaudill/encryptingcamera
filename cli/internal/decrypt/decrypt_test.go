@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -35,13 +36,13 @@ func newFixture(t *testing.T) *fixture {
 	}
 }
 
-func (f *fixture) add(t *testing.T, name string, plaintext []byte, to age.Recipient) {
+func (f *fixture) add(t *testing.T, name string, plaintext []byte, to ...age.Recipient) {
 	t.Helper()
 	if err := os.MkdirAll(f.in, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	w, err := age.Encrypt(&buf, to)
+	w, err := age.Encrypt(&buf, to...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,10 +205,24 @@ func TestStripMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := readOut(t, f.out)
-	// The name still uses the capture time, read before stripping.
-	jpg := got["20261129-213412_aaaa.jpg"]
-	if jpg == nil {
-		t.Fatalf("output = %v", keys(got))
+	// Only the JPEG is written. Non-JPEG content can't be stripped, so it
+	// fails rather than landing unstripped in the clean output directory.
+	if len(got) != 1 {
+		t.Fatalf("output = %v, want exactly one file", keys(got))
+	}
+	for _, r := range results {
+		if strings.Contains(r.Source, "bbbb") && (r.Status != Failed || r.Err == nil) {
+			t.Errorf("non-JPEG: status %v, err %v; want Failed", r.Status, r.Err)
+		}
+	}
+
+	// The name is a fresh random UUID: no capture time, no source name.
+	var name string
+	var jpg []byte
+	for name, jpg = range got {
+	}
+	if !uuidName.MatchString(name) {
+		t.Errorf("stripped output name %q is not <random uuid>.jpg", name)
 	}
 	if bytes.Contains(jpg, []byte("GPS-SECRET")) || bytes.Contains(jpg, []byte("2026:11:29")) {
 		t.Error("metadata not stripped")
@@ -215,9 +230,49 @@ func TestStripMetadata(t *testing.T) {
 	if _, err := jpeg.Decode(bytes.NewReader(jpg)); err != nil {
 		t.Errorf("stripped output does not decode: %v", err)
 	}
-	for _, r := range results {
-		if strings.Contains(r.Source, "bbbb") && r.Note == "" {
-			t.Error("expected a note for non-JPEG content")
+
+	// Names are not derived from the input, so a second run gets new ones.
+	Run(Options{InDir: f.in, OutDir: f.out, StripMetadata: true}, f.id)
+	if n := len(readOut(t, f.out)); n != 2 {
+		t.Errorf("after second run: %d files, want 2 with distinct random names", n)
+	}
+}
+
+var uuidName = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$`)
+
+func TestExtraRecipients(t *testing.T) {
+	f := newFixture(t)
+	other, _ := age.GenerateX25519Identity()
+	third, _ := age.GenerateX25519Identity()
+	f.add(t, "one", testJPEG(t, ""), f.id.Recipient())
+	f.add(t, "two", testJPEG(t, ""), f.id.Recipient(), other.Recipient())
+	f.add(t, "three", testJPEG(t, ""), other.Recipient(), f.id.Recipient(), third.Recipient())
+	f.add(t, "notours", testJPEG(t, ""), other.Recipient(), third.Recipient())
+
+	for _, tc := range []struct {
+		expected int
+		want     map[string]bool // source -> ExtraRecipients
+	}{
+		{0, map[string]bool{"one": false, "two": true, "three": true, "notours": false}},
+		{1, map[string]bool{"one": false, "two": true, "three": true, "notours": false}},
+		{2, map[string]bool{"one": false, "two": false, "three": true, "notours": false}},
+		{3, map[string]bool{"one": false, "two": false, "three": false, "notours": false}},
+	} {
+		out := filepath.Join(t.TempDir(), "out")
+		results, err := Run(Options{InDir: f.in, OutDir: out, ExpectedRecipients: tc.expected}, f.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range results {
+			src := strings.TrimSuffix(filepath.Base(r.Source), ".age")
+			if r.ExtraRecipients != tc.want[src] {
+				t.Errorf("expected=%d %s: ExtraRecipients = %v (recipients %d), want %v",
+					tc.expected, src, r.ExtraRecipients, r.Recipients, tc.want[src])
+			}
+			// Files with extra recipients are still decrypted.
+			if src != "notours" && r.Status != Written {
+				t.Errorf("expected=%d %s: status %v, err %v", tc.expected, src, r.Status, r.Err)
+			}
 		}
 	}
 }

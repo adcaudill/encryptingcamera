@@ -7,7 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"filippo.io/age"
 
@@ -31,10 +34,14 @@ Usage:
       Show the public key as a QR code to scan with the iOS app, with its
       fingerprint. --png also writes the QR code to an image file.
 
-  ecam decrypt [--identity PATH] [--strip-metadata] --out DIR IN_DIR
+  ecam decrypt [--identity PATH] [--strip-metadata] [--recipients N] --out DIR IN_DIR
       Decrypt every .age file in IN_DIR into DIR. Existing files are never
       overwritten. --strip-metadata removes EXIF (including GPS location and
-      device details), XMP, and other metadata, keeping only orientation.
+      device details), XMP, and other metadata, keeping only orientation, and
+      gives each photo a new random name.
+      Warns about any file encrypted to more than N keys (default 1), which
+      means a key was added to the phone. Set N to the number of keys you set
+      up in the app.
 
   ecam fingerprint RECIPIENT
       Print the fingerprint of any age public key.
@@ -75,7 +82,7 @@ func main() {
 	}
 	if err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(os.Stderr, "ecam:", err)
+			fmt.Fprintln(os.Stderr, "ecam:", safe(err.Error()))
 		}
 		os.Exit(1)
 	}
@@ -202,12 +209,16 @@ func cmdDecrypt(args []string) error {
 	fs, idFlag := newFlagSet("decrypt")
 	out := fs.String("out", "", "output directory (required)")
 	strip := fs.Bool("strip-metadata", false, "remove EXIF/GPS and other metadata, keeping orientation")
+	expected := fs.Int("recipients", 1, "number of keys set up in the iOS app; warn about files encrypted to more")
 	positional, err := parseInterspersed(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(positional) != 1 || *out == "" {
-		return errors.New("usage: ecam decrypt [--identity PATH] [--strip-metadata] --out DIR IN_DIR")
+		return errors.New("usage: ecam decrypt [--identity PATH] [--strip-metadata] [--recipients N] --out DIR IN_DIR")
+	}
+	if *expected < 1 {
+		return errors.New("--recipients must be at least 1")
 	}
 
 	id, err := loadIdentity(*idFlag)
@@ -215,39 +226,76 @@ func cmdDecrypt(args []string) error {
 		return err
 	}
 	results, err := decrypt.Run(decrypt.Options{
-		InDir:         positional[0],
-		OutDir:        *out,
-		StripMetadata: *strip,
+		InDir:              positional[0],
+		OutDir:             *out,
+		StripMetadata:      *strip,
+		ExpectedRecipients: *expected,
 	}, id)
 	if err != nil {
 		return err
 	}
 
-	var written, skipped, failed int
+	// File names (and so paths and some error messages) come from whatever
+	// delivered the files, so they're printed through safe().
+	var written, skipped, failed, extra int
 	for _, r := range results {
 		switch r.Status {
 		case decrypt.Written:
 			written++
-			fmt.Printf("decrypted  %s -> %s\n", r.Source, r.Output)
+			fmt.Printf("decrypted  %s -> %s\n", safe(r.Source), safe(r.Output))
 		case decrypt.Skipped:
 			skipped++
-			fmt.Printf("exists     %s -> %s\n", r.Source, r.Output)
+			fmt.Printf("exists     %s -> %s\n", safe(r.Source), safe(r.Output))
 		case decrypt.Failed:
 			failed++
-			fmt.Fprintf(os.Stderr, "FAILED     %s: %v\n", r.Source, r.Err)
+			fmt.Fprintf(os.Stderr, "FAILED     %s: %s\n", safe(r.Source), safe(r.Err.Error()))
 		}
-		if r.Note != "" {
-			fmt.Fprintf(os.Stderr, "note       %s: %s\n", r.Source, r.Note)
+		if r.ExtraRecipients {
+			extra++
+			fmt.Fprintf(os.Stderr, "WARNING    %s: encrypted to %d keys, expected %d\n", safe(r.Source), r.Recipients, *expected)
 		}
 	}
 	fmt.Printf("\n%d decrypted, %d already present, %d failed\n", written, skipped, failed)
 	if len(results) == 0 {
-		fmt.Fprintf(os.Stderr, "No .age files found in %s\n", positional[0])
+		fmt.Fprintf(os.Stderr, "No .age files found in %s\n", safe(positional[0]))
 	}
+	if extra > 0 {
+		fmt.Fprintf(os.Stderr, `
+WARNING: %d file(s) are encrypted to more keys than expected (%d).
+Someone may have added their own key to your phone, so they could decrypt
+these photos and any you take next. In the ECam app, tap the key icon and
+compare every fingerprint with `+"`ecam key`"+`. Remove any key you don't recognize.
+If you set up more than one key on purpose, run again with --recipients N.
+`, extra, *expected)
+	}
+	var problems []string
 	if failed > 0 {
-		return fmt.Errorf("%d file(s) failed", failed)
+		problems = append(problems, fmt.Sprintf("%d file(s) failed", failed))
+	}
+	if extra > 0 {
+		problems = append(problems, fmt.Sprintf("%d file(s) encrypted to unexpected keys", extra))
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// safe returns s unchanged if it is entirely printable, and otherwise as a
+// quoted Go string, so control characters (such as terminal escape
+// sequences in a crafted file name) are shown escaped rather than
+// interpreted by the terminal. Invalid UTF-8 is quoted too: a lone byte
+// such as 0x9B is an escape (CSI) to some terminals.
+func safe(s string) string {
+	if !utf8.ValidString(s) {
+		return strconv.Quote(s)
+	}
+	for _, r := range s {
+		if !unicode.IsPrint(r) {
+			return strconv.Quote(s)
+		}
+	}
+	return s
 }
 
 func cmdFingerprint(args []string) error {

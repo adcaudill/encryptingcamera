@@ -16,14 +16,19 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"filippo.io/age"
 )
 
 const fileName = "identity.age"
 
-// MinPassphraseLength is the shortest passphrase Create accepts.
-const MinPassphraseLength = 8
+// MinPassphraseLength is the shortest passphrase Create accepts, in
+// characters. The passphrase is all that protects every photo if the key
+// file is taken, so the minimum is set with offline guessing by a
+// well-resourced adversary in mind. Existing identities with shorter
+// passphrases still load.
+const MinPassphraseLength = 12
 
 var (
 	ErrExists           = errors.New("an identity already exists at this path")
@@ -48,7 +53,7 @@ func DefaultPath() (string, error) {
 // writes it to path with owner-only permissions. It never overwrites an
 // existing file.
 func Create(path, passphrase string) (*age.X25519Identity, error) {
-	if len(passphrase) < MinPassphraseLength {
+	if utf8.RuneCountInString(passphrase) < MinPassphraseLength {
 		return nil, ErrShortPassphrase
 	}
 	if _, err := os.Stat(path); err == nil {
