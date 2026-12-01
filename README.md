@@ -32,6 +32,8 @@ Encryption uses [age](https://age-encryption.org), a modern, well-reviewed file 
 - **Protect a compromised phone.** Malware or a compromised operating system can see what the camera sees before ECam encrypts it.
 - **Protect your computer.** Anyone with your computer's key file and your passphrase can decrypt every photo. Decrypted photos on your computer are ordinary files.
 - **Silence the shutter everywhere.** The shutter sound follows the phone's silent switch, but in some countries, such as Japan and South Korea, iOS always plays it and apps can't turn it off.
+- **Prove where a photo came from.** Photos are encrypted, not signed. Your public key isn't secret (it's on your phone), so anyone who has it can create a file that `ecam` decrypts just like a real photo. Don't treat a decrypted file as proof it came from your phone. This cuts both ways: an encrypted file doesn't prove you took the photo either, since anyone with your public key could have made it.
+- **Remove your public key when the app is deleted.** iOS keeps the public key you set up after ECam is deleted, where a forensic examination can find it and link the phone to the key on your computer. It's only the public key, so it can't decrypt anything. Erasing the phone (Settings › General › Transfer or Reset iPhone › Erase All Content and Settings) removes it.
 - **Protect against future quantum computers** (yet). Support for post-quantum keys is planned.
 
 The full analysis is in [`design/THREAT_MODEL.md`](design/THREAT_MODEL.md).
@@ -52,7 +54,7 @@ go install github.com/adcaudill/encryptingcamera/cli/cmd/ecam@main
 ecam init
 ```
 
-You'll be asked for a passphrase of at least 8 characters. Choose a strong one. **Back up the key file and remember the passphrase.** If you lose either one, nobody can recover photos encrypted to that key, including you. `ecam init` prints where the key file is stored.
+You'll be asked for a passphrase of at least 12 characters. Choose a strong one. **Back up the key file and remember the passphrase.** If you lose either one, nobody can recover photos encrypted to that key, including you. `ecam init` prints where the key file is stored.
 
 ### 3. Install the app and add your key
 
@@ -65,6 +67,8 @@ ecam key
 ```
 
 This asks for your passphrase, then shows a QR code and a fingerprint such as `e949 c50c 3ee6 903b 653c`. In the app, tap **Scan public key** and point it at the QR code. **Check that the fingerprint on the phone matches the one on your computer exactly** before you confirm. If it doesn't match, someone may have swapped the QR code, and your photos would be encrypted to their key instead of yours.
+
+Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key.
 
 ### 4. Take photos
 
@@ -84,13 +88,15 @@ ecam decrypt --out ~/Pictures/ecam ./ecam-files
 
 This decrypts every `.age` file in `./ecam-files`, names each photo by the time it was taken, and never overwrites existing files. Running it again on the same folder skips photos already decrypted.
 
+`ecam` also checks how many keys each photo was encrypted to. If any photo was encrypted to more keys than you set up, it warns you: someone may have added their own key to your phone, and could decrypt those photos. If you set up more than one key on purpose (for example, a backup key), add `--recipients N`, where N is the number of keys in the app.
+
 **Before sharing a photo**, remove its metadata:
 
 ```sh
 ecam decrypt --strip-metadata --out ~/Pictures/ecam-clean ./ecam-files
 ```
 
-This removes GPS location, capture time, device model, serial numbers, and other hidden data that could identify you, your sources, or where you were. The photo itself is unchanged, and its orientation is kept.
+This removes GPS location, capture time, device model, serial numbers, and other hidden data that could identify you, your sources, or where you were. The photo itself is unchanged, and its orientation is kept. Each photo also gets a new random file name, so the name doesn't reveal when it was taken or which encrypted file it came from.
 
 ### Decrypting without `ecam`
 

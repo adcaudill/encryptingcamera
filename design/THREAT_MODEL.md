@@ -35,7 +35,7 @@ Journalists, activists, human rights documenters, and others who:
 - **G2. The phone cannot decrypt.** No private key material ever exists on the phone. The user can truthfully say they are unable to decrypt the images on the device.
 - **G3. Standard, auditable cryptography.** Ciphertext is a standard [age](https://age-encryption.org/v1) file. Anyone can decrypt it with stock `age` and the private key. No custom cryptographic constructions.
 - **G4. Transport is untrusted.** Ciphertext may pass through any medium (cloud, USB, AirDrop) without weakening confidentiality.
-- **G5. Key substitution is detectable.** Both apps display a key fingerprint so the user can verify the phone is encrypting to the right key.
+- **G5. Key substitution is detectable.** Both apps display a key fingerprint so the user can verify the phone is encrypting to the right key. Adding or removing a key on the phone requires device-owner authentication, and `ecam decrypt` flags any file encrypted to more keys than the user set up.
 - **G6. Minimal attack surface on the phone.** The phone only encrypts and never parses ciphertext. No third-party SDKs, no analytics, no network code of our own.
 
 ## Non-goals / not protected
@@ -51,6 +51,8 @@ Be explicit with users about these:
 - **Plaintext on the desktop after decryption.** Once decrypted, protecting the files is the user's job. The CLI helps (metadata stripping, explicit output directory) but cannot enforce it.
 - **Harvest-now-decrypt-later by a quantum-capable adversary.** v1 uses X25519 recipients only. The design leaves room for adding hybrid post-quantum recipients later (see ARCHITECTURE.md).
 - **User screenshots / screen recording.** We cannot prevent the user from capturing the preview themselves.
+- **Authenticity of photos.** age provides confidentiality, not origin authentication, and the public key is not secret (it can be read from the phone). Anyone who has it can create an `.age` file that `ecam decrypt` accepts exactly like a real capture, with any image and EXIF they choose, and plant it in the capture folder or along the transport. A decrypted file is not proof that it came from the user's phone, and users who rely on photos as evidence should know this. The flip side is deniability: the existence of a ciphertext encrypted to a key doesn't prove its holder took the photo, since anyone with the public key could have produced it.
+- **Public key residue after uninstall.** Recipients are stored in the Keychain, and iOS currently keeps an app's Keychain items when the app is deleted. Deleting ECam therefore leaves the configured public key(s) on the device, where a forensic examiner can find them and link the phone to the desktop key. The key is not secret, so this reveals no photo content. Erasing the device ("Erase All Content and Settings") removes it.
 
 ## Assumptions
 
@@ -62,8 +64,8 @@ Be explicit with users about these:
 
 | Risk | Mitigation |
 | --- | --- |
-| App-switcher snapshot captures the UI | Cover the UI when the scene resigns active. Never show image content outside the live preview |
+| App-switcher snapshot captures the UI | Cover the whole scene, sheets and alerts included, with a separate top-level window shown in `sceneWillResignActive`. Stop every camera session when the scene isn't active. Never show image content outside the live preview |
 | Framework-internal caching of capture data | Use `AVCapturePhotoOutput` in-memory delivery only. Verify with filesystem diffing during testing |
 | EXIF metadata identifies location or device | Never request location permission. CLI can strip metadata on decrypt |
 | Ciphertext on device is evidence of activity | Optional delete-after-transfer. Files excluded from device backup |
-| Swapped public key | Fingerprint shown on both sides. Key changes require explicit confirmation |
+| Swapped or added public key | Fingerprint shown on both sides. Adding or removing a key requires device-owner authentication (passcode, Face ID, or Touch ID), which stops someone handed the unlocked phone but not someone who knows or can compel the passcode. `ecam decrypt` counts the recipients in each file's authenticated header and warns, exiting non-zero, when a file is encrypted to more keys than expected (`--recipients`, default 1); this catches an added key whoever added it. A key *replaced* rather than added shows up as files that don't decrypt |
