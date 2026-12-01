@@ -6,6 +6,7 @@ struct KeysView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var pendingRemoval: AgeRecipient?
     @State private var showingScanner = false
+    @State private var changeError: String?
 
     var body: some View {
         NavigationStack {
@@ -32,6 +33,14 @@ struct KeysView: View {
 
                 Section {
                     Button("Add key") { showingScanner = true }
+                } footer: {
+                    Text("Adding or removing a key requires your passcode, Face ID, or Touch ID.")
+                }
+
+                if let changeError {
+                    Section {
+                        Text(changeError).foregroundStyle(.red)
+                    }
                 }
             }
             .navigationTitle("Public keys")
@@ -50,8 +59,17 @@ struct KeysView: View {
                 presenting: pendingRemoval
             ) { recipient in
                 Button("Remove", role: .destructive) {
-                    model.removeRecipient(recipient)
-                    if model.recipients.isEmpty { dismiss() }
+                    Task {
+                        switch await model.removeRecipient(recipient) {
+                        case .changed:
+                            changeError = nil
+                            if model.recipients.isEmpty { dismiss() }
+                        case .notAuthenticated:
+                            changeError = "The key wasn't removed. Removing a key requires your passcode, Face ID, or Touch ID."
+                        case .saveFailed:
+                            changeError = "The key couldn't be removed. Please try again."
+                        }
+                    }
                 }
             } message: { recipient in
                 Text(model.recipients.count == 1

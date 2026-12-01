@@ -6,8 +6,11 @@ import SwiftUI
 struct AddKeyView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var scanned: AgeRecipient?
     @State private var scanError: String?
+    @State private var confirmError: String?
+    @State private var isConfirming = false
     @State private var cameraAvailable = true
     @State private var scanner: QRScanner?
 
@@ -30,6 +33,16 @@ struct AddKeyView: View {
         }
         .onAppear(perform: startScanning)
         .onDisappear { scanner?.stop() }
+        // Run the camera only while the app is in the foreground. (The
+        // privacy cover hides the screen from app-switcher snapshots either
+        // way; see SceneDelegate.)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                scanner?.stop()
+            } else if scanned == nil {
+                startScanning()
+            }
+        }
     }
 
     private var scan: some View {
@@ -79,21 +92,46 @@ struct AddKeyView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
+            if let confirmError {
+                Text(confirmError)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
             Button {
-                model.addRecipient(recipient)
-                dismiss()
+                confirm(adding: recipient)
             } label: {
                 Text("Fingerprint matches").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .disabled(isConfirming)
             Button("Doesn't match", role: .destructive) {
                 scanned = nil
                 scanError = nil
+                confirmError = nil
                 startScanning()
             }
+            .disabled(isConfirming)
         }
         .padding()
+    }
+
+    /// Adds the key after the device owner authenticates.
+    private func confirm(adding recipient: AgeRecipient) {
+        isConfirming = true
+        confirmError = nil
+        Task {
+            defer { isConfirming = false }
+            switch await model.addRecipient(recipient) {
+            case .changed:
+                dismiss()
+            case .notAuthenticated:
+                confirmError = "The key wasn't added. Adding a key requires your passcode, Face ID, or Touch ID."
+            case .saveFailed:
+                confirmError = "The key couldn't be saved. Please try again."
+            }
+        }
     }
 
     private func startScanning() {

@@ -85,11 +85,28 @@ else
   echo "ok   no JPEG data outside .age files"
 fi
 
-i=0
-while IFS= read -r -d '' snap; do
-  i=$((i + 1))
-  sips -s format png "$snap" --out "$WORK/snapshot-$i.png" >/dev/null 2>&1 || true
-done < <(find "$C/Library/SplashBoard" -name '*.ktx' -print0 2>/dev/null)
-echo "review $i app snapshot(s) in $WORK (expect only the lock cover or launch screen)"
+# Export the app-switcher snapshots iOS has written so far, labelled $1.
+export_snapshots() {
+  local i=0 snap
+  while IFS= read -r -d '' snap; do
+    i=$((i + 1))
+    sips -s format png "$snap" --out "$WORK/snapshot-$1-$i.png" >/dev/null 2>&1 || true
+  done < <(find "$C/Library/SplashBoard" -name '*.ktx' -print0 2>/dev/null)
+  echo "review $i app snapshot(s) $WORK/snapshot-$1-*.png (expect only the lock cover or launch screen)"
+}
+export_snapshots camera
+
+# Again with a sheet open (the QR scanner, which shows a live camera preview
+# on a device). The privacy cover must sit above sheets, not just the
+# camera screen.
+xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
+find "$C/Library/SplashBoard" -name '*.ktx' -delete 2>/dev/null || true
+xcrun simctl launch "$SIM" "$BUNDLE" -debugPresentSheet addKey >/dev/null
+sleep 4
+xcrun simctl io "$SIM" screenshot "$WORK/sheet.png" >/dev/null 2>&1
+xcrun simctl launch "$SIM" com.apple.Preferences >/dev/null
+sleep 4
+export_snapshots sheet
+echo "     ($WORK/sheet.png shows the sheet that was open, for comparison)"
 
 exit $fail

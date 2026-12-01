@@ -33,10 +33,16 @@ final class AppModel {
     let camera = CameraController()
     let captureStore: CaptureStore
     private let recipientStore: RecipientStore
+    private let authenticator: any OwnerAuthenticating
 
-    init(recipientStore: RecipientStore = RecipientStore(), captureStore: CaptureStore) {
+    init(
+        recipientStore: RecipientStore = RecipientStore(),
+        captureStore: CaptureStore,
+        authenticator: any OwnerAuthenticating = DeviceOwnerAuthentication()
+    ) {
         self.recipientStore = recipientStore
         self.captureStore = captureStore
+        self.authenticator = authenticator
         do {
             recipients = try recipientStore.load()
         } catch {
@@ -56,24 +62,51 @@ final class AppModel {
 
     // MARK: Recipients
 
-    /// Adds a recipient the user has confirmed by fingerprint.
-    func addRecipient(_ recipient: AgeRecipient) {
-        guard !recipients.contains(recipient) else { return }
-        persist(recipients + [recipient])
+    enum KeyChangeResult: Equatable {
+        case changed
+        /// The owner didn't authenticate; nothing was changed.
+        case notAuthenticated
+        /// Saving failed; nothing was changed.
+        case saveFailed
     }
 
-    func removeRecipient(_ recipient: AgeRecipient) {
-        persist(recipients.filter { $0 != recipient })
+    /// Adds a recipient the user has confirmed by fingerprint, once the device
+    /// owner authenticates (see `OwnerAuthenticating`).
+    func addRecipient(_ recipient: AgeRecipient) async -> KeyChangeResult {
+        guard !recipients.contains(recipient) else { return .changed }
+        guard await authenticator.authenticate(
+            reason: "Confirm it's you to add a key. New photos will be encrypted to it."
+        ) else { return .notAuthenticated }
+        // Re-read after the suspension: the list may have changed meanwhile.
+        guard !recipients.contains(recipient) else { return .changed }
+        return persist(recipients + [recipient])
     }
 
-    private func persist(_ updated: [AgeRecipient]) {
+    /// Removes a recipient once the device owner authenticates.
+    func removeRecipient(_ recipient: AgeRecipient) async -> KeyChangeResult {
+        guard await authenticator.authenticate(reason: "Confirm it's you to remove this key.") else {
+            return .notAuthenticated
+        }
+        return persist(recipients.filter { $0 != recipient })
+    }
+
+    private func persist(_ updated: [AgeRecipient]) -> KeyChangeResult {
         do {
             try recipientStore.save(updated)
             recipients = updated
+            return .changed
         } catch {
-            alertMessage = "The key change could not be saved."
+            return .saveFailed
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// Simulator end-to-end tests only: configures a key with no prompt.
+    func addRecipientForSimulatorTesting(_ recipient: AgeRecipient) {
+        guard !recipients.contains(recipient) else { return }
+        _ = persist(recipients + [recipient])
+    }
+    #endif
 
     // MARK: Captures
 

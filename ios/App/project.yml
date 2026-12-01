@@ -53,6 +53,10 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: >-
           The camera is used to take photos, which are encrypted immediately and
           never saved unencrypted, and to scan the QR code of your public key.
+        # Adding or removing a key requires device-owner authentication.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: >-
+          Face ID confirms it's you before a key is added or removed, so
+          nobody else holding your phone can change who can decrypt your photos.
         CODE_SIGN_STYLE: Automatic
         # Maintainer team. Contributors: override with DEVELOPMENT_TEAM=<your team>
         # on the xcodebuild command line, or change it locally (not committed).
