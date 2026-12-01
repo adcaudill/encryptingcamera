@@ -60,7 +60,7 @@
         <ol class="steps">
           <li>
             <h3>Install <code>ecam</code> on your computer</h3>
-            <p><code>ecam</code> is the desktop tool that holds your key and decrypts your photos. Until prebuilt downloads are available, install it with <a href="https://go.dev/dl/">Go</a> 1.25 or later:</p>
+            <p><code>ecam</code> is the desktop tool that holds your key and decrypts your photos. Until prebuilt downloads are available, install it with <a href="https://go.dev/dl/">Go</a> 1.26 or later:</p>
             <pre><code>go install github.com/adcaudill/encryptingcamera/cli/cmd/ecam@main</code></pre>
           </li>
           <li>
@@ -111,7 +111,7 @@
         <ul>
           <li><strong>Move photos off the phone often</strong>, and delete them once they've arrived. Encrypted files can't be opened, but their number and timestamps are visible.</li>
           <li><strong>Strip metadata before sharing.</strong> Capture times and device details can be as revealing as the photo.</li>
-          <li><strong>Protect your computer and key.</strong> Anyone with your key file and passphrase can decrypt every photo. Consider keeping the key on an encrypted USB drive with <code>ecam init --identity /path/to/identity.age</code>.</li>
+          <li><strong>Protect your computer and key.</strong> Anyone with your key file and passphrase can decrypt every photo. Consider keeping the key on an encrypted USB drive with <code>ecam init --identity /path/to/identity.age</code>, then pass the same <code>--identity</code> to <code>ecam key</code> and <code>ecam decrypt</code>.</li>
           <li><strong>Know that the app is visible.</strong> Someone searching your phone can see ECam is installed. Under some regimes that alone may draw attention.</li>
           <li><strong>Mind the shutter sound.</strong> It follows the silent switch, but in some countries, such as Japan and South Korea, iOS always plays it.</li>
         </ul>

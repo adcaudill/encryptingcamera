@@ -75,8 +75,9 @@ xcrun devicectl device process launch --device <device udid> com.encryptingcamer
 Debug simulator builds include hooks so the encrypt-and-store path can be exercised without a camera:
 
 - A **Simulate capture** button appears where the viewfinder would be.
-- `-debugRecipient age1…` configures a key at launch, skipping the QR scan.
+- `-debugRecipient age1…` configures a key at launch, skipping the QR scan, fingerprint confirmation, and owner authentication.
 - `-debugSimulateCaptures N` runs N simulated captures at launch.
+- `-debugPresentSheet keys|captures|addKey` opens that sheet at launch (used to check the privacy cover sits above sheets).
 
 All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnvironment(simulator)`. It is compiled out of device and release builds. Keep any new debug-only behavior behind the same condition.
 
@@ -87,10 +88,10 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 | AgeEncrypt unit tests | `swift test` (`ios/AgeEncrypt`) | bech32, recipient validation, format structure, known-answer fixtures, randomized parser property tests |
 | AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
 | Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
-| App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication |
+| App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, lens and zoom options, control rotation |
 | End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`, no JPEG data elsewhere in the container, app-switcher snapshots (camera screen, and with the key scanner sheet open) exported for review |
 
-All four run in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`.
+All of these except the long `fuzz-parse` run are in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`; CI gets the 50k-input fuzz as part of `interop.sh`.
 
 If you intentionally change AgeEncrypt's output bytes (this should be rare), the known-answer fixtures must be regenerated with `Scripts/interop.sh fixtures`, and that change needs careful review.
 
