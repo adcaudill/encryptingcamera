@@ -68,7 +68,7 @@ ecam key
 
 This asks for your passphrase, then shows a QR code and a fingerprint such as `e949 c50c 3ee6 903b 653c`. In the app, tap **Scan public key** and point it at the QR code. **Check that the fingerprint on the phone matches the one on your computer exactly** before you confirm. If it doesn't match, someone may have swapped the QR code, and your photos would be encrypted to their key instead of yours.
 
-Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key.
+Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key. The key button on the camera screen shows how many keys photos are encrypted to, and after any change the camera screen shows when the keys changed until you dismiss it. If you see a change you didn't make, tap **Review keys** and remove any key you don't recognize.
 
 ### 4. Take photos
 

@@ -22,7 +22,7 @@ Run `xcodegen` again after adding or removing source files.
 | `ECam/App` | App entry point, `AppModel` (state and camera lifecycle), `SceneDelegate` (app-switcher privacy cover), simulator-only debug hooks |
 | `ECam/Camera` | `CameraController` (capture → encrypt → store), `QRScanner`, preview layer |
 | `ECam/Storage` | `CaptureStore`: ciphertext files in `Documents/` (visible in the Files app) |
-| `ECam/Keys` | `RecipientStore`: public keys in the Keychain. `OwnerAuthentication`: passcode / Face ID / Touch ID check before a key change |
+| `ECam/Keys` | `RecipientStore`: public keys in the Keychain. `OwnerAuthentication`: passcode / Face ID / Touch ID check before a key change. `KeyChangeNotice`: when keys last changed, for the camera screen's notice |
 | `ECam/Views` | SwiftUI screens |
 | `ECamTests` | Unit tests |
 | `Icon` | App icon source (`glyph.svg.in`) and `make-icons.sh`, which generates the light, dark, and tinted icons in `ECam/Assets.xcassets` (requires `brew install librsvg`) |

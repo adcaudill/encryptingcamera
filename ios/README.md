@@ -88,7 +88,7 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 | AgeEncrypt unit tests | `swift test` (`ios/AgeEncrypt`) | bech32, recipient validation, format structure, known-answer fixtures, randomized parser property tests |
 | AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
 | Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
-| App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, lens and zoom options, control rotation |
+| App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, key change notice, lens and zoom options, control rotation |
 | End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`, no JPEG data elsewhere in the container, app-switcher snapshots (camera screen, and with the key scanner sheet open) exported for review |
 
 All of these except the long `fuzz-parse` run are in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`; CI gets the 50k-input fuzz as part of `interop.sh`.
@@ -103,7 +103,7 @@ These come from the threat model. Treat a violation as a security bug, not a sty
 - **No Photos, no location.** Never link PhotoKit, use `UIImagePickerController`, or add Photos or Location usage descriptions. Camera is the only permission.
 - **No image previews.** Nothing displays a captured photo. The live viewfinder is the only image on screen.
 - **Cover the UI when inactive.** `SceneDelegate` shows `PrivacyCover` in its own window above everything, sheets and alerts included, from `sceneWillResignActive`. Don't move the cover back into the SwiftUI view tree: presented sheets sit above it there. Every camera session must also stop whenever the scene isn't active (`RootView` for capture, `AddKeyView` for QR scanning); any new view that shows a camera preview must do the same.
-- **Key changes need the owner.** Adding or removing a key goes through `AppModel`, which requires device-owner authentication (`OwnerAuthenticating`). Don't add another path that changes keys.
+- **Key changes need the owner.** Adding or removing a key goes through `AppModel`, which requires device-owner authentication (`OwnerAuthenticating`) and records the change for the camera screen's notice (`KeyChangeNoticeStore`). Don't add another path that changes keys.
 - **The phone never decrypts.** No private keys, no decryption code, no parsing of ciphertext.
 - **No third-party dependencies, analytics, crash reporting, or networking code.** Apple frameworks only.
 - **No logging of anything derived from image content or keys.**
