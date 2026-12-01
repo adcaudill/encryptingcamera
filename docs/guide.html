@@ -66,7 +66,7 @@
           <li>
             <h3>Create your key</h3>
             <pre><code>ecam init</code></pre>
-            <p>You'll be asked for a passphrase of at least 8 characters. Choose a strong one. <code>ecam init</code> prints where your key file is stored.</p>
+            <p>You'll be asked for a passphrase of at least 12 characters. Choose a strong one. <code>ecam init</code> prints where your key file is stored.</p>
             <div class="note">
               <p><strong>Back up the key file and remember the passphrase.</strong> If you lose either one, nobody can recover photos encrypted to that key, including you.</p>
             </div>
@@ -81,6 +81,7 @@
             <pre><code>ecam key</code></pre>
             <p>This asks for your passphrase, then shows a QR code and a fingerprint such as <code>e949 c50c 3ee6 903b 653c</code>. In the app, tap <strong>Scan public key</strong> and point it at the QR code.</p>
             <p><strong>Check that the fingerprint on the phone matches the one on your computer exactly</strong> before you confirm. If it doesn't match, someone may have swapped the QR code, and your photos would be encrypted to their key instead of yours.</p>
+            <p>Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key.</p>
           </li>
         </ol>
 
@@ -95,11 +96,12 @@
         <h2 id="decrypt">Decrypting on your computer</h2>
         <pre><code>ecam decrypt --out ~/Pictures/ecam ./ecam-files</code></pre>
         <p>This decrypts every <code>.age</code> file in <code>./ecam-files</code>, names each photo by the time it was taken, and never overwrites existing files. Running it again on the same folder skips photos already decrypted.</p>
+        <p><code>ecam</code> also checks how many keys each photo was encrypted to. If any photo was encrypted to more keys than you set up, it warns you: someone may have added their own key to your phone and could decrypt those photos. Open the key list in the app and compare every fingerprint with <code>ecam key</code>. If you set up more than one key on purpose (for example, a backup key), add <code>--recipients N</code>, where N is the number of keys in the app.</p>
 
         <h3>Before you share a photo</h3>
         <p>Photos contain hidden metadata that can identify you, your sources, or where you were. Remove it:</p>
         <pre><code>ecam decrypt --strip-metadata --out ~/Pictures/ecam-clean ./ecam-files</code></pre>
-        <p>This removes capture time and time zone, device model, lens, software version, Apple's hidden camera data, any location, and extra embedded images. The photo itself isn't changed, and its orientation is kept.</p>
+        <p>This removes capture time and time zone, device model, lens, software version, Apple's hidden camera data, any location, and extra embedded images. The photo itself isn't changed, and its orientation is kept. Each photo also gets a new random file name, so the name doesn't reveal when it was taken or which encrypted file it came from.</p>
 
         <h3>Decrypting without <code>ecam</code></h3>
         <p>Your key file is a standard passphrase-protected <a href="https://age-encryption.org">age</a> identity, so the <code>age</code> tool can decrypt photos directly. You never depend on ECam to get your photos back.</p>

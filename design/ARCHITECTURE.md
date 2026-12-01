@@ -35,7 +35,9 @@ docs/     future GitHub Pages user documentation
 - The CLI displays the recipient as a QR code in the terminal, along with its fingerprint.
 - **QR payload:** the bare recipient string, with no wrapper or URI scheme, so any existing age key works. The CLI may encode it uppercased so the QR can use alphanumeric mode (smaller code). Bech32 is case-insensitive, so the app accepts either case and stores it lowercased. Stock age only accepts lowercase recipients, so the lowercase form is canonical everywhere. Only surrounding ASCII whitespace is trimmed; any non-ASCII character (including invisible ones such as U+200B) causes rejection.
 - The iOS app scans the QR code, validates the recipient (bech32 HRP `age`, checksum, 32-byte X25519 point), shows the fingerprint, and asks the user to confirm it matches the desktop.
+- Adding or removing a key requires device-owner authentication (`LAPolicy.deviceOwnerAuthentication`: passcode, Face ID, or Touch ID), so someone handed the unlocked phone can't silently add their own key. A device with no passcode set isn't blocked, since there is nothing to authenticate against. This can't stop someone who knows or can compel the passcode; the desktop recipient check below covers that.
 - The app supports **multiple recipients** (e.g. personal key + editor's key + offline backup key). Each file is encrypted to all configured recipients.
+- **Desktop recipient check.** X25519 stanzas don't identify their recipient, but their number is visible. `ecam decrypt` counts the stanzas in each file's header (via a wrapping `age.Identity`, which sees every stanza; the header MAC covering them is verified afterwards, so the count is authenticated) and warns, exiting non-zero, when a file has more than `--recipients` (default 1). age file headers never contain grease or padding stanzas, so each stanza is a real key.
 
 ### Fingerprint
 
@@ -74,7 +76,7 @@ These are hard rules. Code review checks against them:
 - Never request location permission (keeps GPS out of EXIF).
 - Never write image bytes to disk unencrypted: no temp files, no `URLCache`, no `UIImage` caches, no debug dumps.
 - Never put image data on the pasteboard.
-- Cover the UI (opaque view, camera preview hidden) on `sceneWillResignActive`, so app-switcher snapshots contain no camera content.
+- Cover the UI on `sceneWillResignActive`, so app-switcher snapshots contain no camera content. The cover is a separate window above everything (level `.alert + 1`) owned by `SceneDelegate`, so it also covers sheets, such as the QR scanner's live preview, and alerts. A view inside the SwiftUI hierarchy can't: presented sheets sit above it. Every camera session (capture and QR scanning) also stops when the scene isn't active.
 - No logging of anything derived from image content. No analytics or crash-reporting SDKs.
 - No networking code of our own.
 
@@ -85,7 +87,7 @@ Verification: `ios/App/Scripts/e2e-simulator.sh` (run in CI) runs captures throu
 - Ciphertext lives directly in the app's `Documents/` directory. `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` are set, so the files show up in the Files app ("On My iPhone → <App>"). From there the user can move them to any File Provider (iCloud Drive, Proton Drive, SMB, a USB drive), AirDrop them, or pull them via Finder over USB.
 - The in-app share sheet offers the same for selected or all files.
 - `Documents/` is marked `isExcludedFromBackup`, so ciphertext does not land in iCloud or computer backups by default.
-- App state (recipients, settings) lives outside `Documents/` so it never appears in Files. Recipients are stored in the Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not secret, but this prevents migration to other devices via backup and gives integrity against casual tampering).
+- App state (recipients, settings) lives outside `Documents/` so it never appears in Files. Recipients are stored in the Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (not secret, but this prevents migration to other devices via backup and gives integrity against casual tampering). iOS currently keeps Keychain items when an app is deleted, so the public keys remain on the device after uninstalling (see THREAT_MODEL.md, "Public key residue after uninstall").
 - **Delete after transfer:** a one-tap "delete all captures" in-app, plus a confirmation-gated option after a share-sheet export completes.
 - Filenames are random UUIDs. Capture time is in the EXIF inside the ciphertext. The CLI can rename on decrypt.
 
@@ -131,16 +133,18 @@ Also needed: a bech32 decoder (recipient parsing) and unpadded base64 for the he
 
 | Command | Behavior |
 | --- | --- |
-| `ecam init` | Generate an X25519 identity and store it passphrase-encrypted (age scrypt, minimum 8 characters) in the OS config dir, or at `--identity <path>`. Never overwrites an existing identity |
+| `ecam init` | Generate an X25519 identity and store it passphrase-encrypted (age scrypt, minimum 12 characters) in the OS config dir, or at `--identity <path>`. Never overwrites an existing identity |
 | `ecam key` | Decrypt the identity, then print a terminal QR code of the recipient, the recipient, and its fingerprint. `--png <path>` also writes a QR image |
-| `ecam decrypt --out <out-dir> <in-dir>` | Prompt for the passphrase once and decrypt every `.age` file. Optional `--strip-metadata` |
+| `ecam decrypt --out <out-dir> <in-dir>` | Prompt for the passphrase once and decrypt every `.age` file. Optional `--strip-metadata`. Warns about files encrypted to more than `--recipients N` keys (default 1) |
 | `ecam fingerprint <recipient>` | Compute the fingerprint for any recipient (verification helper) |
 
 Notes:
 
 - **Identity file:** a standard age-keygen identity encrypted with an age passphrase recipient, so `age -d -i identity.age photo.age` works with stock age and users never depend on `ecam` to recover photos. Only this one file exists. `ecam key` derives the public key from it (and so asks for the passphrase) rather than reading a separate public-key file that could drift from, or be swapped independently of, the private key.
 - **Decrypt output:** named `<YYYYMMDD-HHMMSS>_<source name>.jpg` from the EXIF capture time, otherwise `<source name>.jpg` (`.bin` for non-JPEG content). Names are deterministic, so re-runs skip identical existing files. A differing existing file is reported as a failure and never overwritten. Each file is fully decrypted and authenticated in memory before anything is written, so a corrupt file never produces partial output. One failure doesn't stop the batch.
-- **Metadata stripping** works on JPEG segments without re-encoding the image. It keeps JFIF, the ICC profile, the Adobe color-transform marker, all decoding tables and scan data, and the orientation (re-emitted as a minimal EXIF block with only that tag). It drops all other EXIF (GPS, capture time, device make/model/serial), XMP, MPF, IPTC/Photoshop, other APPn segments, comments, and everything after the primary image's EOI (iPhone gain maps and other secondary images, which carry their own metadata). The parser is fuzzed.
+- **Stripped output names:** with `--strip-metadata`, each output is named with a fresh random UUID (`<uuid>.jpg`) instead. The usual name would reveal the capture time, and the source name matches the ciphertext file anyone along the transport may have seen, linking a published photo to that upload. Re-runs therefore write new copies. Non-JPEG content fails rather than being written unstripped into a directory the user expects to be clean.
+- **Terminal output:** file names come from whatever delivered the files, so names, paths, and error text containing control characters or invalid UTF-8 are printed Go-quoted, never raw.
+- **Metadata stripping** works on JPEG segments without re-encoding the image. It keeps JFIF, the ICC profile, the Adobe color-transform marker, all decoding tables and scan data, and the orientation (re-emitted as a minimal EXIF block with only that tag). It drops all other EXIF (GPS, capture time, device make/model/serial), XMP, MPF, IPTC/Photoshop, other APPn segments, comments, and everything after the primary image's EOI (iPhone gain maps and other secondary images, which carry their own metadata). The parser is fuzzed. It is built for the iOS app's baseline JPEGs: segments between the scans of a progressive JPEG, the JFIF thumbnail, and unusual markers aren't filtered. Hardening for other sources is tracked in [#3](https://github.com/adcaudill/encryptingcamera/issues/3).
 - **Non-interactive use:** when stdin isn't a terminal, passphrases are read one per line from stdin.
 - Because files are plain age, `age -d` remains a fully supported alternative. The CLI adds safe defaults and convenience.
 - The iOS app captures JPEG only, so metadata stripping doesn't handle HEIC. It would need adding if HEIC capture is ever added.
@@ -163,3 +167,4 @@ Notes:
 | D10 | Minimum iOS 17 | Nothing in v1 needs newer; covers most devices still receiving updates |
 | D11 | Capture JPEG only | Universal desktop support and simple metadata stripping; HEIC can be added on demand |
 | D12 | Distribute via the App Store | Widest reach and simplest install for the target users |
+| D13 | Key changes require device-owner authentication; `ecam decrypt` flags files with more recipients than expected | An added key leaves the user's own key working, so nothing else would reveal it. Authentication stops casual access; the desktop check, on the trusted side, also catches a coerced passcode |

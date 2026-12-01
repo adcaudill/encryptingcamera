@@ -19,10 +19,10 @@ Run `xcodegen` again after adding or removing source files.
 
 | Path | Contents |
 | --- | --- |
-| `ECam/App` | App entry point, `AppModel` (state and camera lifecycle), simulator-only debug hooks |
+| `ECam/App` | App entry point, `AppModel` (state and camera lifecycle), `SceneDelegate` (app-switcher privacy cover), simulator-only debug hooks |
 | `ECam/Camera` | `CameraController` (capture → encrypt → store), `QRScanner`, preview layer |
 | `ECam/Storage` | `CaptureStore`: ciphertext files in `Documents/` (visible in the Files app) |
-| `ECam/Keys` | `RecipientStore`: public keys in the Keychain |
+| `ECam/Keys` | `RecipientStore`: public keys in the Keychain. `OwnerAuthentication`: passcode / Face ID / Touch ID check before a key change |
 | `ECam/Views` | SwiftUI screens |
 | `ECamTests` | Unit tests |
 | `Icon` | App icon source (`glyph.svg.in`) and `make-icons.sh`, which generates the light, dark, and tinted icons in `ECam/Assets.xcassets` (requires `brew install librsvg`) |
@@ -42,9 +42,9 @@ xcodebuild -project ECam.xcodeproj -scheme ECam \
 Scripts/e2e-simulator.sh   # requires: brew install age
 ```
 
-`e2e-simulator.sh` installs a fresh build, configures a throwaway key, and runs simulated captures through the real encrypt-and-store path. It then checks that each file decrypts with the stock `age` CLI, that no JPEG data exists anywhere else in the app container, and it exports the app-switcher snapshots for review.
+`e2e-simulator.sh` installs a fresh build, configures a throwaway key, and runs simulated captures through the real encrypt-and-store path. It then checks that each file decrypts with the stock `age` CLI, that no JPEG data exists anywhere else in the app container, and it exports the app-switcher snapshots for review: once from the camera screen, and once with the key scanner sheet open (the cover must sit above sheets too).
 
-The simulator has no camera. Debug simulator builds therefore show a **Simulate capture** button and accept two launch arguments: `-debugRecipient age1…` and `-debugSimulateCaptures N`. These are compiled out of device and release builds.
+The simulator has no camera. Debug simulator builds therefore show a **Simulate capture** button and accept three launch arguments: `-debugRecipient age1…` (configures a key without the scan, confirmation, or authentication), `-debugSimulateCaptures N`, and `-debugPresentSheet keys|captures|addKey`. These are compiled out of device and release builds.
 
 **Device testing.** The simulator can't exercise real captures, QR scanning, or the app-switcher snapshot taken over a live camera preview. These were verified on an iPhone 13 Pro Max running iOS 27.2.1 by copying the app's data container off the device with `xcrun devicectl device copy from --domain-type appDataContainer`. The checks were:
 

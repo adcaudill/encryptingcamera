@@ -70,7 +70,7 @@
           </div>
           <div class="card">
             <h3>Someone who swaps your key</h3>
-            <p class="muted">A person with brief access to your phone who replaces your key with theirs, so future photos are readable by them.</p>
+            <p class="muted">A person with brief access to your phone who replaces your key with theirs, or adds theirs alongside it, so future photos are readable by them.</p>
           </div>
         </div>
 
@@ -79,7 +79,7 @@
           <li><span><strong>Nothing unencrypted is stored on the phone.</strong> Photos are encrypted in memory the moment they're taken. There are no unencrypted files, thumbnails, caches, or previews, and the snapshot iOS takes for the app switcher shows only a lock screen.</span></li>
           <li><span><strong>The phone can't decrypt.</strong> It only ever holds your public key. There's no private key on it to find, guess, or force you to reveal, so you can truthfully say you can't open the photos.</span></li>
           <li><span><strong>Transfer doesn't need to be trusted.</strong> Photos stay encrypted whether you use cloud storage, AirDrop, USB, or anything else.</span></li>
-          <li><span><strong>A swapped key is detectable.</strong> The app and your computer both show a short fingerprint of your key, so you can confirm the phone is encrypting to the right one.</span></li>
+          <li><span><strong>A swapped or added key is detectable.</strong> The app and your computer both show a short fingerprint of your key, so you can confirm the phone is encrypting to the right one. Adding or removing a key requires your passcode, Face ID, or Touch ID. And if someone does add a key, even with your passcode, <code>ecam</code> warns you when it finds photos encrypted to more keys than you set up.</span></li>
           <li><span><strong>You're never locked in.</strong> Every photo is a standard <a href="https://age-encryption.org">age</a> file, decryptable with the standard <code>age</code> tool.</span></li>
         </ul>
 
@@ -94,6 +94,8 @@
           <li><span><strong>The shutter sound can't always be silenced.</strong> Some countries, such as Japan and South Korea, require it.</span></li>
           <li><span><strong>Not yet quantum-resistant.</strong> ECam uses X25519 keys today. Support for post-quantum keys is planned, and the design leaves room for it.</span></li>
           <li><span><strong>Screenshots are up to you.</strong> ECam can't stop you from taking a screenshot of the viewfinder.</span></li>
+          <li><span><strong>Photos aren't signed.</strong> Your public key isn't secret (it's on your phone), so anyone who has it can create a file that <code>ecam</code> decrypts just like a real photo. A decrypted file isn't proof it came from your phone. This cuts both ways: an encrypted file doesn't prove you took the photo either, since anyone with your public key could have made it.</span></li>
+          <li><span><strong>Your public key stays behind if you delete the app.</strong> iOS keeps it after ECam is deleted, where a forensic examination can find it and link the phone to your key. It can't decrypt anything. Erasing the phone removes it.</span></li>
         </ul>
 
         <h2 id="design">How it's built</h2>
@@ -109,14 +111,16 @@
           <li>ECam never asks for access to your photo library or your location. The camera is the only permission it uses.</li>
           <li>Live Photos, depth data, and other extras are turned off, so a capture produces nothing beyond the one encrypted photo.</li>
           <li>Encrypted files use iOS's strongest data protection, so they can't be read while the phone is locked, and they're excluded from device backups.</li>
-          <li>The screen is covered whenever the app isn't in the foreground, so the app-switcher snapshot never contains camera content.</li>
+          <li>The screen, including any open panel such as the key scanner, is covered whenever the app isn't in the foreground, so the app-switcher snapshot never contains camera content.</li>
+          <li>Adding or removing a key requires your passcode, Face ID, or Touch ID.</li>
           <li>No analytics, crash reporting, advertising, or networking code. Apple frameworks only.</li>
         </ul>
         <h3>On your computer</h3>
         <ul>
           <li><code>ecam</code> uses the reference age implementation.</li>
           <li>Each photo is fully decrypted and checked before anything is written, and existing files are never overwritten.</li>
-          <li><code>--strip-metadata</code> removes identifying metadata without re-encoding the photo, keeping only what's needed to display it correctly.</li>
+          <li><code>ecam</code> warns when a photo is encrypted to more keys than you set up, which would mean a key was added to your phone.</li>
+          <li><code>--strip-metadata</code> removes identifying metadata without re-encoding the photo, keeping only what's needed to display it correctly, and gives each photo a new random name.</li>
         </ul>
 
         <h2 id="testing">How it's tested</h2>

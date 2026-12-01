@@ -24,6 +24,22 @@ func TestParseRecipientAccepts(t *testing.T) {
 	}
 }
 
+func TestSafe(t *testing.T) {
+	for in, want := range map[string]string{
+		"photos/ab12.age":           "photos/ab12.age",
+		"with space é.age":          "with space é.age",
+		"\x1b[2K\rdecrypted ok.age": `"\x1b[2K\rdecrypted ok.age"`,
+		"line\nbreak.age":           `"line\nbreak.age"`,
+		"rtl\xe2\x80\xaegpj.age":    `"rtl\u202egpj.age"`,
+		"c1\x9b31m.age":             `"c1\x9b31m.age"`,
+		"bell\a.age":                `"bell\a.age"`,
+	} {
+		if got := safe(in); got != want {
+			t.Errorf("safe(%q) = %s, want %s", in, got, want)
+		}
+	}
+}
+
 // Matches the iOS parser's rules (RecipientTests.rejectsNonASCIIWhitespace,
 // rejectsUnicodeThatCaseMapsToASCII).
 func TestParseRecipientRejects(t *testing.T) {

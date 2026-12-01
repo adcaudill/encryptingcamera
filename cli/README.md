@@ -13,10 +13,11 @@ Requires Go 1.25 or later. Builds for macOS, Linux, and Windows.
 ## Usage
 
 ```sh
-ecam init                                # create your key (asks for a passphrase)
+ecam init                                # create your key (asks for a passphrase, 12+ characters)
 ecam key                                 # show the QR code + fingerprint to scan with the app
 ecam decrypt --out ~/Photos/ecam ./captures              # decrypt every .age file in ./captures
 ecam decrypt --strip-metadata --out ./clean ./captures   # ...and remove EXIF/GPS/device metadata
+ecam decrypt --recipients 2 --out ~/Photos/ecam ./captures  # you set up 2 keys in the app
 ecam fingerprint age1...                 # fingerprint of any public key
 ```
 
@@ -40,6 +41,10 @@ age -d -i identity.age photo.age > photo.jpg
 - Existing files are never overwritten. Re-running over the same folder skips photos already decrypted.
 - Each file is fully authenticated before anything is written, so a damaged file never produces partial output. One bad file doesn't stop the rest.
 - `--strip-metadata` removes EXIF (including GPS location, capture time, and device details), XMP, IPTC, comments, and embedded secondary images. It keeps the color profile and orientation, so the photo still looks right. The image data itself isn't re-encoded. Use this before sharing a photo.
+  - Stripped photos are named with a new random UUID, so the name doesn't reveal the capture time or which encrypted file the photo came from. Running it again writes new copies.
+  - It only handles JPEG, which is what the iOS app produces. Any other content fails with an error rather than being written unstripped.
+- **Recipient check.** `ecam` counts the keys each file is encrypted to. If a file is encrypted to more than you expect, it prints a warning and exits with status 1 (the file is still decrypted). An extra key means someone may have added their own key to your phone; check every fingerprint in the app's key list against `ecam key`. The default is 1; if you set up more than one key in the app on purpose, pass `--recipients N`.
+- File names containing control characters (for example terminal escape sequences) are printed escaped.
 
 Decrypted photos are ordinary files on your computer. Protecting them from there is up to you.
 

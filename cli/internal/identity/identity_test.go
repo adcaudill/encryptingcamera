@@ -65,8 +65,11 @@ func TestNeverOverwrites(t *testing.T) {
 
 func TestShortPassphrase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "identity.age")
-	if _, err := Create(path, "short"); !errors.Is(err, ErrShortPassphrase) {
-		t.Fatalf("err = %v, want ErrShortPassphrase", err)
+	// 11 characters, and 11 multi-byte characters (22 bytes): both too short.
+	for _, p := range []string{"elevenchars", "ééééééééééé"} {
+		if _, err := Create(path, p); !errors.Is(err, ErrShortPassphrase) {
+			t.Fatalf("Create(%q): err = %v, want ErrShortPassphrase", p, err)
+		}
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("file was created despite the error")

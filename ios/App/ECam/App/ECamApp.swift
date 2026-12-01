@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct ECamApp: App {
+    /// Installs SceneDelegate, which owns the app-switcher privacy cover.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: AppModel
 
     init() {
