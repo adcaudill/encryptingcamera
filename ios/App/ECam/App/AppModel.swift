@@ -16,6 +16,9 @@ final class AppModel {
     }
 
     private(set) var recipients: [AgeRecipient] = []
+    /// When the keys last changed, until the user dismisses the notice. Not
+    /// set by the very first key setup. See `KeyChangeNoticeStore`.
+    private(set) var keyChangeDate: Date?
     private(set) var captureCount = 0
     private(set) var cameraStatus: CameraStatus = .stopped
     /// Incremented when the exposure happens; drives the shutter flash.
@@ -38,20 +41,27 @@ final class AppModel {
     let captureStore: CaptureStore
     private let recipientStore: RecipientStore
     private let authenticator: any OwnerAuthenticating
+    private let noticeStore: KeyChangeNoticeStore
+    private let now: () -> Date
 
     init(
         recipientStore: RecipientStore = RecipientStore(),
         captureStore: CaptureStore,
-        authenticator: any OwnerAuthenticating = DeviceOwnerAuthentication()
+        authenticator: any OwnerAuthenticating = DeviceOwnerAuthentication(),
+        noticeStore: KeyChangeNoticeStore = KeyChangeNoticeStore(),
+        now: @escaping () -> Date = Date.init
     ) {
         self.recipientStore = recipientStore
         self.captureStore = captureStore
         self.authenticator = authenticator
+        self.noticeStore = noticeStore
+        self.now = now
         do {
             recipients = try recipientStore.load()
         } catch {
             alertMessage = "Your saved public keys could not be read. Please scan your key again."
         }
+        keyChangeDate = noticeStore.load()
         refreshCaptures()
         camera.setRotationHandler { [weak self] captureAngle in
             guard let self else { return }
@@ -94,14 +104,27 @@ final class AppModel {
         return persist(recipients.filter { $0 != recipient })
     }
 
+    /// Hides the key-change notice until the keys change again.
+    func dismissKeyChangeNotice() {
+        keyChangeDate = nil
+        noticeStore.save(nil)
+    }
+
     private func persist(_ updated: [AgeRecipient]) -> KeyChangeResult {
         do {
             try recipientStore.save(updated)
-            recipients = updated
-            return .changed
         } catch {
             return .saveFailed
         }
+        // Every change after the first key setup raises the notice. Setting up
+        // the first key changes nothing the user could have missed, but adding
+        // one after all keys were removed still updates a pending notice.
+        if !recipients.isEmpty || keyChangeDate != nil {
+            keyChangeDate = now()
+            noticeStore.save(keyChangeDate)
+        }
+        recipients = updated
+        return .changed
     }
 
     #if DEBUG && targetEnvironment(simulator)
