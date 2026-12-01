@@ -42,7 +42,7 @@ The full analysis is in [`design/THREAT_MODEL.md`](design/THREAT_MODEL.md).
 
 ### 1. Install `ecam` on your computer
 
-`ecam` runs on macOS, Windows, and Linux. Until prebuilt downloads are available, install it with [Go](https://go.dev/dl/) 1.25 or later:
+`ecam` runs on macOS, Windows, and Linux. Until prebuilt downloads are available, install it with [Go](https://go.dev/dl/) 1.26 or later:
 
 ```sh
 go install github.com/adcaudill/encryptingcamera/cli/cmd/ecam@main

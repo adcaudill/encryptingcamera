@@ -1,6 +1,6 @@
 # Design
 
-Internal design documents for the project. User-facing documentation will live in `docs/` (future GitHub Pages site).
+Internal design documents for the project. User-facing documentation lives in `docs/`, published with GitHub Pages at [encryptingcamera.com](https://encryptingcamera.com).
 
 | Document | Contents |
 | --- | --- |
