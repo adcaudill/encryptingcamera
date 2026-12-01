@@ -89,7 +89,7 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 | AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
 | Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
 | App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, lens and zoom options, control rotation |
-| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`, no JPEG data elsewhere in the container, app-switcher snapshots (camera screen, and with the key scanner sheet open) exported for review |
+| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`; app-switcher snapshots (camera screen, and with the key scanner sheet open) show only the privacy cover; no image data in any common format, and no raw pixels of the captures' canary color, anywhere else in the container. Both checks self-test against planted leaks |
 
 All of these except the long `fuzz-parse` run are in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`; CI gets the 50k-input fuzz as part of `interop.sh`.
 
@@ -108,4 +108,4 @@ These come from the threat model. Treat a violation as a security bug, not a sty
 - **No third-party dependencies, analytics, crash reporting, or networking code.** Apple frameworks only.
 - **No logging of anything derived from image content or keys.**
 
-When a change touches capture, storage, or anything that displays or persists data, run `Scripts/e2e-simulator.sh` and look at the exported snapshots. Where it matters, also check on a device.
+When a change touches capture, storage, or anything that displays or persists data, run `Scripts/e2e-simulator.sh`. Its snapshot and leak checks are automatic (PNG copies of the snapshots are left in its work directory if you want to look). Where it matters, also check on a device: the simulator has no camera, so it can't exercise AVFoundation's own buffers.

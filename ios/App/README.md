@@ -42,7 +42,13 @@ xcodebuild -project ECam.xcodeproj -scheme ECam \
 Scripts/e2e-simulator.sh   # requires: brew install age
 ```
 
-`e2e-simulator.sh` installs a fresh build, configures a throwaway key, and runs simulated captures through the real encrypt-and-store path. It then checks that each file decrypts with the stock `age` CLI, that no JPEG data exists anywhere else in the app container, and it exports the app-switcher snapshots for review: once from the camera screen, and once with the key scanner sheet open (the cover must sit above sheets too).
+`e2e-simulator.sh` installs a fresh build, configures a throwaway key, and runs simulated captures through the real encrypt-and-store path. It then checks:
+
+- each file decrypts with the stock `age` CLI;
+- the app-switcher snapshots, taken once from the camera screen and once with the key scanner sheet open (the cover must sit above sheets too), show only the privacy cover or the blank launch screen (`Scripts/snapshot_check.py`);
+- no unencrypted image data exists anywhere else in the app container (`Scripts/leak_scan.py`): no JPEG, PNG, HEIF/HEIC/AVIF, TIFF, GIF, WebP, JPEG 2000, KTX, or ASTC data at any offset, and no raw pixels of the canary color that fills simulated captures (`AppModel.simulatedCaptureCanary`), so an uncompressed pixel buffer is caught even without a file signature.
+
+Both checkers self-test on every run against planted leaks and real screenshots, so a checker that stops working fails the run instead of passing silently.
 
 The simulator has no camera. Debug simulator builds therefore show a **Simulate capture** button and accept three launch arguments: `-debugRecipient age1…` (configures a key without the scan, confirmation, or authentication), `-debugSimulateCaptures N`, and `-debugPresentSheet keys|captures|addKey`. These are compiled out of device and release builds.
 

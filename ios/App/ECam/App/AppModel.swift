@@ -217,13 +217,26 @@ final class AppModel {
     }
 
     #if DEBUG && targetEnvironment(simulator)
+    /// The canary color filling simulated captures (sRGB 0x5AC32E). The
+    /// end-to-end leak scan (Scripts/leak_scan.py) searches the container for
+    /// raw pixels of this color, so an uncompressed buffer of a capture is
+    /// found even though it has no file signature. Keep the two in sync.
+    static let simulatedCaptureCanary = (red: 0x5A, green: 0xC3, blue: 0x2E)
+
     /// The simulator has no camera. This renders a test image in memory and
     /// runs it through the same encrypt-and-store path as a real capture, so
     /// storage and export can be exercised.
     func simulateCapture() {
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1600))
+        // 8-bit sRGB at scale 1, so the render buffer holds the canary's
+        // exact byte values.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 1600), format: format)
         let image = renderer.image { ctx in
-            UIColor.systemTeal.setFill()
+            let c = Self.simulatedCaptureCanary
+            UIColor(red: CGFloat(c.red) / 255, green: CGFloat(c.green) / 255, blue: CGFloat(c.blue) / 255, alpha: 1)
+                .setFill()
             ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 1600))
             let text = "Simulated capture\n\(Date().formatted())" as NSString
             text.draw(at: CGPoint(x: 80, y: 700), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 72)])
