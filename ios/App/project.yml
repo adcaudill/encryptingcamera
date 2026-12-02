@@ -73,6 +73,21 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
 
+  # UI tests that drive the app with a simulated camera (static-sim-cam).
+  # Run them with Scripts/ui-tests.sh, which sets the camera source for each
+  # scenario; they need the camera, so they have their own scheme.
+  ECamUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [ECamUITests]
+    dependencies:
+      - target: ECam
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.encryptingcamera.ecam.uitests
+        TEST_TARGET_NAME: ECam
+
 schemes:
   ECam:
     build:
@@ -81,3 +96,10 @@ schemes:
         ECamTests: [test]
     test:
       targets: [ECamTests]
+  ECamUITests:
+    build:
+      targets:
+        ECam: all
+        ECamUITests: [test]
+    test:
+      targets: [ECamUITests]

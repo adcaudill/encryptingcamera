@@ -58,3 +58,8 @@ jobs:
         run: Scripts/e2e-simulator.sh "$SIM"
         env:
           REQUIRE_SIM_CAMERA: "1"
+
+      - name: UI tests (QR key setup with the simulated camera)
+        run: Scripts/ui-tests.sh "$SIM"
+        env:
+          REQUIRE_SIM_CAMERA: "1"
