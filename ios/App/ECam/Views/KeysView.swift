@@ -91,5 +91,6 @@ struct FingerprintText: View {
         Text(fingerprint)
             .font(.title3.monospaced().weight(.semibold))
             .accessibilityLabel("Fingerprint \(fingerprint.map { String($0) }.joined(separator: " "))")
+            .accessibilityIdentifier("fingerprint")  // for UI tests; not spoken
     }
 }

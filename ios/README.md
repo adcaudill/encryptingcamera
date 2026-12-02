@@ -25,7 +25,8 @@ ios/
     │   ├── Storage/       CaptureStore (.age files in Documents/)
     │   └── Views/         SwiftUI screens
     ├── ECamTests/
-    └── Scripts/e2e-simulator.sh
+    ├── ECamUITests/       UI tests with a simulated camera (Scripts/ui-tests.sh)
+    └── Scripts/           e2e-simulator.sh, ui-tests.sh, and their checkers
 ```
 
 The two parts are deliberately separate. `AgeEncrypt` is a standalone package with no app or UIKit dependencies, so it can be built and tested with plain `swift test` on macOS and reviewed on its own. The app depends on it as a local package.
@@ -93,6 +94,7 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 | AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
 | Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
 | App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, lens and zoom options, control rotation |
+| UI tests | `Scripts/ui-tests.sh [udid]` (`ios/App`) | QR key setup through the real scanner with the simulated camera: fingerprint shown, owner authentication (simulated Face ID, pass and fail), a photo that decrypts with the scanned key, and refusal of secret keys, other codes, and keys with hidden characters |
 | End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → photos through the real capture path with a simulated camera (static-sim-cam) → each file decrypts with stock `age` and is the camera's frame; app-switcher snapshots (camera screen, and with the key scanner sheet open) show only the privacy cover; no image data in any common format, and no raw pixels of the captures' canary color, anywhere else in the container. Both checks self-test against planted leaks |
 
 All of these except the long `fuzz-parse` run are in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`; CI gets the 50k-input fuzz as part of `interop.sh`.

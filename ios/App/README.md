@@ -25,6 +25,7 @@ Run `xcodegen` again after adding or removing source files.
 | `ECam/Keys` | `RecipientStore`: public keys in the Keychain. `OwnerAuthentication`: passcode / Face ID / Touch ID check before a key change |
 | `ECam/Views` | SwiftUI screens |
 | `ECamTests` | Unit tests |
+| `ECamUITests` | UI tests with a simulated camera (run with `Scripts/ui-tests.sh`) |
 | `Icon` | App icon source (`glyph.svg.in`) and `make-icons.sh`, which generates the light, dark, and tinted icons in `ECam/Assets.xcassets` (requires `brew install librsvg`) |
 
 Encryption comes from the local [`AgeEncrypt`](../AgeEncrypt) package.
@@ -40,7 +41,23 @@ xcodebuild -project ECam.xcodeproj -scheme ECam \
   -destination 'platform=iOS Simulator,name=<an iPhone simulator>' test
 
 Scripts/e2e-simulator.sh   # requires: brew install age adcaudill/tap/static-sim-cam
+Scripts/ui-tests.sh        # same requirements
 ```
+
+### UI tests
+
+`Scripts/ui-tests.sh` runs `ECamUITests` (XCUITest) against the real QR scanner, with the simulated camera showing a generated QR code. Each scenario sets its own code and starts from a fresh install with an empty keychain. Owner authentication goes through simulated Face ID, which the script enrolls and the tests answer.
+
+| Scenario | Checks |
+| --- | --- |
+| A valid key | The fingerprint shown matches the key's (computed in the test from its definition, not with the app's code). Confirming and a matching face add the key. A photo taken with the shutter decrypts with the matching private key (checked by the script with stock `age`) |
+| A valid key, Face ID fails | After repeated non-matching faces and Cancel, the app says the key wasn't added, and no key exists |
+| A secret key | Refused with the "That's a secret key" warning |
+| Another QR code (a URL) | Refused as not a valid key |
+| A key with a hidden U+200B | Refused as not a valid key |
+| "Doesn't match", then Cancel | No key is added |
+
+The tests need the simulated camera, so they have their own scheme (`ECamUITests`). To run some of them: `UI_TESTS="testScanningASecretKeyIsRefused testDoesntMatchAddsNoKey" Scripts/ui-tests.sh`. Without static-sim-cam the script skips, unless `REQUIRE_SIM_CAMERA=1` (CI).
 
 ### Simulated camera
 
@@ -62,7 +79,7 @@ What it does and doesn't cover:
 | --- | --- |
 | The real capture path: `CameraController`, the photo delegate, `fileDataRepresentation()`, encrypt, store | AVFoundation's own buffers, caches, and temp files (the fake replaces AVFoundation's capture stack, so they never exist in the simulator) |
 | App-switcher snapshots over a live preview, on the camera screen and the QR scanner sheet | Rotation: the fake camera always reports a 0° (landscape) angle, so controls draw rotated and photos aren't rotated |
-| QR scanning (generated codes have exact payloads) | Multiple lenses and zoom (the fake has one wide lens per side) and real EXIF, MakerNote, and HDR gain maps for `--strip-metadata` |
+| QR scanning and key setup, including owner authentication with simulated Face ID (UI tests) | Multiple lenses and zoom (the fake has one wide lens per side) and real EXIF, MakerNote, and HDR gain maps for `--strip-metadata` |
 | Front/back camera switching | File protection while the phone is locked |
 
 ### What the end-to-end check verifies
