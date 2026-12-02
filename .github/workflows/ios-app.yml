@@ -22,6 +22,24 @@ jobs:
       - name: Install tools
         run: brew install xcodegen age
 
+      # Simulated camera for the end-to-end check, so photos go through the
+      # real capture path. Pinned by version and SHA-256 (from the release's
+      # .sha256 file, checked against a local download); Dependabot doesn't
+      # track this, so bump both together.
+      - name: Install static-sim-cam
+        env:
+          SSC_VERSION: 0.1.0
+          SSC_SHA256: 9c3274b90621b64f56bbac116e33fc61f91d07af2c4503cc542d87de6648a070
+        run: |
+          tarball="$RUNNER_TEMP/static-sim-cam.tar.gz"
+          curl -fsSLo "$tarball" \
+            "https://github.com/adcaudill/static-sim-cam/releases/download/v$SSC_VERSION/static-sim-cam-$SSC_VERSION-macos.tar.gz"
+          echo "$SSC_SHA256  $tarball" | shasum -a 256 -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP"
+          bin="$RUNNER_TEMP/static-sim-cam-$SSC_VERSION/bin/static-sim-cam"
+          "$bin" --version
+          echo "STATIC_SIM_CAM=$bin" >> "$GITHUB_ENV"
+
       - name: Pick simulator
         run: |
           udid=$(xcrun simctl list devices available -j | python3 -c '
@@ -38,3 +56,5 @@ jobs:
 
       - name: End-to-end plaintext check
         run: Scripts/e2e-simulator.sh "$SIM"
+        env:
+          REQUIRE_SIM_CAMERA: "1"
