@@ -4,11 +4,17 @@
 # Builds a fresh install, configures a throwaway age key, runs simulated
 # captures through the real encrypt-and-store path, then verifies:
 #   1. every capture decrypts with the stock `age` CLI to a JPEG;
-#   2. no JPEG data exists anywhere in the app container outside the .age files;
-#   3. app-switcher snapshots are exported for manual review (they should show
-#      only the lock cover).
+#   2. app-switcher snapshots, taken from the camera screen and with a sheet
+#      open, show only the privacy cover or the blank launch screen
+#      (snapshot_check.py);
+#   3. no unencrypted image data exists anywhere in the app container: no
+#      JPEG, PNG, HEIC, TIFF, or other image signature, and no raw pixels of
+#      the simulated captures' canary color (leak_scan.py).
+# Both checkers self-test first: the snapshot check must reject screenshots
+# of the camera screen and the sheet, and the leak scan must find planted
+# copies of a real capture in each format.
 #
-# Requires: xcodegen, age (brew install xcodegen age).
+# Requires: xcodegen, age (brew install xcodegen age), python3.
 # Usage: Scripts/e2e-simulator.sh [simulator-udid]
 set -euo pipefail
 
@@ -78,23 +84,26 @@ for f in "$C"/Documents/*.age; do
 done
 [[ $n -eq 3 ]] || { echo "FAIL expected 3 captures, found $n"; fail=1; }
 
-leaks="$(grep -rl --exclude='*.age' $'\xff\xd8\xff' "$C" 2>/dev/null || true)"
-if [[ -n "$leaks" ]]; then
-  echo "FAIL JPEG data found outside .age files:"; echo "$leaks"; fail=1
-else
-  echo "ok   no JPEG data outside .age files"
-fi
-
-# Export the app-switcher snapshots iOS has written so far, labelled $1.
-export_snapshots() {
-  local i=0 snap
+# Check the app-switcher snapshots iOS has written so far (labelled $1): each
+# must be the privacy cover or a blank launch screen. PNG copies are kept in
+# $WORK for anyone who wants to look.
+check_snapshots() {
+  local i=0 snap pngs=()
   while IFS= read -r -d '' snap; do
     i=$((i + 1))
-    sips -s format png "$snap" --out "$WORK/snapshot-$1-$i.png" >/dev/null 2>&1 || true
+    if ! sips -s format png "$snap" --out "$WORK/snapshot-$1-$i.png" >/dev/null 2>&1; then
+      echo "FAIL could not read snapshot ${snap##*/} ($1)"; fail=1
+      continue
+    fi
+    pngs+=("$WORK/snapshot-$1-$i.png")
   done < <(find "$C/Library/SplashBoard" -name '*.ktx' -print0 2>/dev/null)
-  echo "review $i app snapshot(s) $WORK/snapshot-$1-*.png (expect only the lock cover or launch screen)"
+  if [[ $i -eq 0 ]]; then
+    echo "FAIL no app-switcher snapshots were written ($1)"; fail=1
+    return
+  fi
+  python3 -I Scripts/snapshot_check.py "${pngs[@]}" || fail=1
 }
-export_snapshots camera
+check_snapshots camera
 
 # Again with a sheet open (the QR scanner, which shows a live camera preview
 # on a device). The privacy cover must sit above sheets, not just the
@@ -106,7 +115,22 @@ sleep 4
 xcrun simctl io "$SIM" screenshot "$WORK/sheet.png" >/dev/null 2>&1
 xcrun simctl launch "$SIM" com.apple.Preferences >/dev/null
 sleep 4
-export_snapshots sheet
-echo "     ($WORK/sheet.png shows the sheet that was open, for comparison)"
+check_snapshots sheet
+
+# The snapshot check must reject what the app actually showed: the camera
+# screen and the open sheet (screenshots taken while active).
+python3 -I Scripts/snapshot_check.py --expect-fail "$WORK/camera.png" "$WORK/sheet.png" || fail=1
+
+# Leak scan of the whole container, after both runs. First, a self-test: the
+# scanner must find leaked copies of a real capture in every format it
+# checks, including raw pixels decoded from it (which also confirms the
+# canary color below matches what the app renders).
+CANARY="$(sed -nE 's/.*simulatedCaptureCanary = \(red: 0x(..), green: 0x(..), blue: 0x(..)\).*/\1\2\3/p' ECam/App/AppModel.swift)"
+if [[ ! "$CANARY" =~ ^[0-9A-Fa-f]{6}$ ]]; then
+  echo "FAIL could not read simulatedCaptureCanary from AppModel.swift"; fail=1
+else
+  python3 -I Scripts/leak_scan.py --canary "$CANARY" --self-test "$WORK/capture-1.jpg" || fail=1
+  python3 -I Scripts/leak_scan.py --canary "$CANARY" "$C" || fail=1
+fi
 
 exit $fail

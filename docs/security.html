@@ -127,7 +127,7 @@
         <ul>
           <li><strong>Compatibility with the reference implementation.</strong> Photos encrypted by the iPhone code are decrypted by the reference age implementation in every automated test run, across a wide range of file sizes.</li>
           <li><strong>Fuzzing.</strong> The code that reads scanned keys, the only untrusted input on the phone, is compared against the reference implementation on millions of generated inputs. This found and fixed a real bug: keys with hidden, invisible characters were being accepted. The desktop tool's photo-metadata parser is fuzzed too.</li>
-          <li><strong>End-to-end checks.</strong> Automated tests take photos in the iOS Simulator, then confirm that every file decrypts and that no unencrypted image data exists anywhere in the app's storage.</li>
+          <li><strong>End-to-end checks.</strong> Automated tests take photos in the iOS Simulator, then confirm that every file decrypts, that no unencrypted image data exists anywhere in the app's storage (in any common image format, or as raw pixels), and that app-switcher snapshots show only the lock screen. The checks are tested against planted leaks on every run.
           <li><strong>Device testing.</strong> On a real iPhone, we copied the app's entire storage off the device and confirmed that only encrypted files contain image data, that app-switcher snapshots show only the lock screen, and that metadata stripping works on real photos.</li>
           <li><strong>Code scanning.</strong> GitHub's CodeQL analysis runs on every change.</li>
         </ul>
