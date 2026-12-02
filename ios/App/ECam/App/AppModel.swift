@@ -29,6 +29,10 @@ final class AppModel {
     private(set) var isSwitchingCamera = false
     var activeSheet: Sheet?
     var alertMessage: String?
+    #if DEBUG && targetEnvironment(simulator)
+    /// Photos to take once the camera runs (-debugCameraCaptures). See SimulatorDebug.
+    var pendingCameraCaptures = 0
+    #endif
 
     let camera = CameraController()
     let captureStore: CaptureStore
@@ -152,6 +156,9 @@ final class AppModel {
                     case .running(let state):
                         self.cameraState = state
                         self.cameraStatus = .running
+                        #if DEBUG && targetEnvironment(simulator)
+                        self.takePendingCameraCaptures()
+                        #endif
                     case .unavailable:
                         self.cameraStatus = .unavailable
                     }

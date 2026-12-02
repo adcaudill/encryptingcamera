@@ -39,6 +39,7 @@ Each part has its own README with more detail: [`AgeEncrypt/README.md`](AgeEncry
 | Xcode 16 or later | everything (iOS 17 SDK, Swift 6, Swift Testing) | Mac App Store |
 | XcodeGen | generating `ECam.xcodeproj` | `brew install xcodegen` |
 | age | end-to-end check (decrypts captures with the reference CLI) | `brew install age` |
+| static-sim-cam | a simulated camera, so the simulator can capture photos and scan QR codes (recommended; CI requires it) | `brew install adcaudill/tap/static-sim-cam` |
 | Go | AgeEncrypt interop tests | `brew install go` |
 
 There are no third-party Swift packages, and that's intentional (see "Rules" below).
@@ -72,11 +73,14 @@ xcrun devicectl device process launch --device <device udid> com.encryptingcamer
 
 ### Working in the simulator
 
-Debug simulator builds include hooks so the encrypt-and-store path can be exercised without a camera:
+The simulator has no camera. [static-sim-cam](https://github.com/adcaudill/static-sim-cam) provides one by injecting a library into test launches that fakes AVFoundation's capture stack, so the app captures photos and scans QR codes with no code changes. `App/README.md` ("Simulated camera") covers how to use it, and what still needs a device.
 
-- A **Simulate capture** button appears where the viewfinder would be.
+Debug simulator builds also include hooks for scripted testing:
+
+- A **Simulate capture** button appears where the viewfinder would be when there's no camera.
 - `-debugRecipient age1…` configures a key at launch, skipping the QR scan, fingerprint confirmation, and owner authentication.
-- `-debugSimulateCaptures N` runs N simulated captures at launch.
+- `-debugCameraCaptures N` takes N photos through the real capture path once the camera is running (needs a simulated camera).
+- `-debugSimulateCaptures N` runs N simulated captures at launch, skipping the camera.
 - `-debugPresentSheet keys|captures|addKey` opens that sheet at launch (used to check the privacy cover sits above sheets).
 
 All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnvironment(simulator)`. It is compiled out of device and release builds. Keep any new debug-only behavior behind the same condition.
@@ -89,7 +93,7 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 | AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
 | Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
 | App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, lens and zoom options, control rotation |
-| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → simulated captures → each file decrypts with stock `age`; app-switcher snapshots (camera screen, and with the key scanner sheet open) show only the privacy cover; no image data in any common format, and no raw pixels of the captures' canary color, anywhere else in the container. Both checks self-test against planted leaks |
+| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → photos through the real capture path with a simulated camera (static-sim-cam) → each file decrypts with stock `age` and is the camera's frame; app-switcher snapshots (camera screen, and with the key scanner sheet open) show only the privacy cover; no image data in any common format, and no raw pixels of the captures' canary color, anywhere else in the container. Both checks self-test against planted leaks |
 
 All of these except the long `fuzz-parse` run are in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`; CI gets the 50k-input fuzz as part of `interop.sh`.
 
@@ -108,4 +112,4 @@ These come from the threat model. Treat a violation as a security bug, not a sty
 - **No third-party dependencies, analytics, crash reporting, or networking code.** Apple frameworks only.
 - **No logging of anything derived from image content or keys.**
 
-When a change touches capture, storage, or anything that displays or persists data, run `Scripts/e2e-simulator.sh`. Its snapshot and leak checks are automatic (PNG copies of the snapshots are left in its work directory if you want to look). Where it matters, also check on a device: the simulator has no camera, so it can't exercise AVFoundation's own buffers.
+When a change touches capture, storage, or anything that displays or persists data, run `Scripts/e2e-simulator.sh`. Its snapshot and leak checks are automatic (PNG copies of the snapshots are left in its work directory if you want to look). Where it matters, also check on a device: the simulated camera replaces AVFoundation's capture stack, so AVFoundation's own buffers, rotation, lenses, and real photo metadata are only exercised on hardware (see `App/README.md`).
