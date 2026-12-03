@@ -19,11 +19,11 @@ Run `xcodegen` again after adding or removing source files.
 
 | Path | Contents |
 | --- | --- |
-| `ECam/App` | App entry point, `AppModel` (state and camera lifecycle), `SceneDelegate` (app-switcher privacy cover), simulator-only debug hooks |
+| `ECam/App` | App entry point, `AppModel` (state and camera lifecycle), `SettingsStore` (options, in UserDefaults), `SceneDelegate` (app-switcher privacy cover), simulator-only debug hooks |
 | `ECam/Camera` | `CameraController` (capture → encrypt → store), `QRScanner`, preview layer |
 | `ECam/Storage` | `CaptureStore`: ciphertext files in `Documents/` (visible in the Files app) |
 | `ECam/Keys` | `RecipientStore`: public keys in the Keychain. `OwnerAuthentication`: passcode / Face ID / Touch ID check before a key change. `KeyChangeNotice`: when keys last changed, for the camera screen's notice |
-| `ECam/Views` | SwiftUI screens |
+| `ECam/Views` | SwiftUI screens, including `SettingsView` (options and About) |
 | `ECamTests` | Unit tests |
 | `ECamUITests` | UI tests with a simulated camera (run with `Scripts/ui-tests.sh`) |
 | `Icon` | App icon source (`glyph.svg.in`) and `make-icons.sh`, which generates the light, dark, and tinted icons in `ECam/Assets.xcassets` (requires `brew install librsvg`) |
@@ -56,6 +56,9 @@ Scripts/ui-tests.sh        # same requirements
 | Another QR code (a URL) | Refused as not a valid key |
 | A key with a hidden U+200B | Refused as not a valid key |
 | "Doesn't match", then Cancel | No key is added |
+| Options (`OptionsUITests`, starts with a key via `-debugRecipient`) | Defaults (key changes shown, capture times not hidden) and the version in About. Turning key changes off with a matching face removes the key count from the camera screen; turning it back on needs no prompt; a failed Face ID leaves it on with an explanation. Hiding capture times needs no prompt |
+
+Face ID locks out after five failed attempts until a successful match, and the lockout carries over between scenarios. Scenarios that fail Face ID should come after one that passes it, or at the end.
 
 The tests need the simulated camera, so they have their own scheme (`ECamUITests`). To run some of them: `UI_TESTS="testScanningASecretKeyIsRefused testDoesntMatchAddsNoKey" Scripts/ui-tests.sh`. Without static-sim-cam the script skips, unless `REQUIRE_SIM_CAMERA=1` (CI).
 

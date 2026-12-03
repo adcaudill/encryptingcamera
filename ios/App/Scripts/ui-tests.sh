@@ -13,7 +13,10 @@
 #   - a valid key, but Face ID doesn't match: no key is added;
 #   - a secret key, another kind of QR code, and a key with a hidden U+200B
 #     character: each is refused with the right message;
-#   - "Doesn't match", then Cancel: no key is added.
+#   - "Doesn't match", then Cancel: no key is added;
+#   - the options screen: defaults, turning key changes off needs Face ID
+#     (fails, then passes), hiding capture times, and the key count going
+#     away on the camera screen.
 #
 # Requires: xcodegen, age, static-sim-cam (or STATIC_SIM_CAM=/path). Without
 # static-sim-cam the tests are skipped, unless REQUIRE_SIM_CAMERA=1 (CI).
@@ -65,10 +68,12 @@ export TEST_RUNNER_ECAM_UI_RECIPIENT="$RECIPIENT"
 
 fail=0
 
-# Runs one test with the camera showing a QR code of $2. Set UI_TESTS to a
-# space-separated list of test names to run only those.
+# Runs one test with the camera showing a QR code of $2. $1 is a test in
+# KeyScanUITests, or Class/test. Set UI_TESTS to a space-separated list of
+# test names to run only those.
 scenario() {
-  local test="$1" payload="$2"
+  local test="${1##*/}" payload="$2" class=KeyScanUITests
+  [[ "$1" == */* ]] && class="${1%%/*}"
   if [[ -n "${UI_TESTS:-}" && " $UI_TESTS " != *" $test "* ]]; then
     return 1
   fi
@@ -80,7 +85,7 @@ scenario() {
   "$SSC" set "qr:$payload" --width 1440 --height 1920 --device "$SIM" --json >/dev/null
   if xcodebuild test-without-building -project ECam.xcodeproj -scheme ECamUITests \
        -destination "id=$SIM" -derivedDataPath "$WORK/dd" \
-       -only-testing:"ECamUITests/KeyScanUITests/$test" >"$WORK/$test.log" 2>&1; then
+       -only-testing:"ECamUITests/$class/$test" >"$WORK/$test.log" 2>&1; then
     echo "ok   $test"
     return 0
   fi
@@ -111,5 +116,6 @@ scenario testScanningASecretKeyIsRefused "$SECRET" || true
 scenario testScanningAnotherCodeIsRefused "https://example.com/not-a-key" || true
 scenario testScanningAKeyWithAHiddenCharacterIsRefused "$ZWSP$RECIPIENT" || true
 scenario testDoesntMatchAddsNoKey "$RECIPIENT" || true
+scenario OptionsUITests/testOptions "$RECIPIENT" || true
 
 exit $fail

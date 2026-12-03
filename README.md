@@ -28,7 +28,7 @@ Encryption uses [age](https://age-encryption.org), a modern, well-reviewed file 
 **ECam does not:**
 
 - **Hide that it's installed.** Someone searching your phone can see the app, and the encrypted files until you move them off. Under some regimes that alone may draw suspicion, or pressure to hand over the key on your computer.
-- **Hide when or how many photos you took.** The number of files, their sizes, and their timestamps are visible.
+- **Hide when or how many photos you took.** The number of files and their sizes are visible, and so are their timestamps unless you turn on **Hide capture times** in Options. That gives every photo file the same date, but some system timestamps can't be changed and a forensic examination may still find them.
 - **Protect a compromised phone.** Malware or a compromised operating system can see what the camera sees before ECam encrypts it.
 - **Protect your computer.** Anyone with your computer's key file and your passphrase can decrypt every photo. Decrypted photos on your computer are ordinary files.
 - **Silence the shutter everywhere.** The shutter sound follows the phone's silent switch, but in some countries, such as Japan and South Korea, iOS always plays it and apps can't turn it off.
@@ -68,7 +68,7 @@ ecam key
 
 This asks for your passphrase, then shows a QR code and a fingerprint such as `e949 c50c 3ee6 903b 653c`. In the app, tap **Scan public key** and point it at the QR code. **Check that the fingerprint on the phone matches the one on your computer exactly** before you confirm. If it doesn't match, someone may have swapped the QR code, and your photos would be encrypted to their key instead of yours.
 
-Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key. The key button on the camera screen shows how many keys photos are encrypted to, and after any change the camera screen shows when the keys changed until you dismiss it. If you see a change you didn't make, tap **Review keys** and remove any key you don't recognize.
+Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key. The key button on the camera screen shows how many keys photos are encrypted to, and after any change the camera screen shows when the keys changed until you dismiss it. If you see a change you didn't make, tap **Review keys** and remove any key you don't recognize. You can turn this off in **Options** (the gear button), which also asks for your passcode, Face ID, or Touch ID.
 
 ### 4. Take photos
 

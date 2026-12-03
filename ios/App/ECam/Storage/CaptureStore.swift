@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Stores encrypted captures (`.age` files) in a single directory.
 ///
@@ -9,7 +10,21 @@ import Foundation
 final class CaptureStore: Sendable {
     static let fileExtension = "age"
 
+    /// The file date given to captures when capture times are hidden:
+    /// 2001-01-01 00:00:00 UTC (Foundation's reference date).
+    static let fixedFileDate = Date(timeIntervalSinceReferenceDate: 0)
+
     let directory: URL
+
+    /// Whether new captures get `fixedFileDate` as their creation and
+    /// modification dates, so the file doesn't show when the photo was taken
+    /// (the capture time stays in the EXIF inside the ciphertext). Read on the
+    /// camera's queue, set from the UI, hence the lock.
+    var hidesCaptureTimes: Bool {
+        get { hideTimes.withLock { $0 } }
+        set { hideTimes.withLock { $0 = newValue } }
+    }
+    private let hideTimes = OSAllocatedUnfairLock(initialState: false)
 
     /// - Parameter directory: Created if missing, and marked excluded from
     ///   device backups so ciphertext does not end up in iCloud or computer
@@ -44,10 +59,32 @@ final class CaptureStore: Sendable {
         // disallows combining .atomic with .withoutOverwriting; random UUID
         // names make collisions a non-issue.)
         try ciphertext.write(to: url, options: [.atomic, .completeFileProtection])
+        if hidesCaptureTimes {
+            try Self.setFixedDate(url)
+        }
         return url
     }
 
-    /// All captures, oldest first. Ignores anything that isn't an `.age` file.
+    /// Gives existing captures the fixed file date (used when the option is
+    /// turned on). The original dates can't be restored afterwards.
+    func hideCaptureTimes(of urls: [URL]) throws {
+        let dir = directory.standardizedFileURL.path
+        for url in urls where url.deletingLastPathComponent().standardizedFileURL.path == dir {
+            try Self.setFixedDate(url)
+        }
+    }
+
+    /// Sets the creation and modification dates. Other timestamps (the inode
+    /// change time, the date added to the directory) are set by the file
+    /// system and can't be changed by the app.
+    private static func setFixedDate(_ url: URL) throws {
+        try FileManager.default.setAttributes(
+            [.creationDate: fixedFileDate, .modificationDate: fixedFileDate], ofItemAtPath: url.path
+        )
+    }
+
+    /// All captures, oldest first (by file date, then name, so the order is
+    /// stable when dates are hidden). Ignores anything that isn't an `.age` file.
     func captures() throws -> [URL] {
         let keys: [URLResourceKey] = [.creationDateKey, .isRegularFileKey]
         let urls = try FileManager.default.contentsOfDirectory(
@@ -60,7 +97,7 @@ final class CaptureStore: Sendable {
         return files.sorted { a, b in
             let da = (try? a.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
             let db = (try? b.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
-            return da < db
+            return da != db ? da < db : a.lastPathComponent < b.lastPathComponent
         }
     }
 

@@ -40,6 +40,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.encryptingcamera.ecam
+        # Shown in Options › About. Bump CURRENT_PROJECT_VERSION for every
+        # build uploaded to App Store Connect.
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
         # Light, dark, and tinted variants; regenerate with Icon/make-icons.sh.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"          # iPhone only

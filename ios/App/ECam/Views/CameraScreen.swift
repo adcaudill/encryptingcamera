@@ -28,11 +28,12 @@ struct CameraScreen: View {
 
             VStack(spacing: 16) {
                 HStack {
+                    settingsButton
                     Spacer()
                     keysButton
                 }
                 .padding(.horizontal, 20)
-                if let changed = model.keyChangeDate {
+                if model.showKeyChanges, let changed = model.keyChangeDate {
                     KeyChangeNotice(
                         date: changed,
                         keyCount: model.recipients.count,
@@ -141,18 +142,34 @@ struct CameraScreen: View {
                     .font(.title2)
                     .frame(width: 44, height: 44)
                     .background(Circle().fill(.black.opacity(0.35)))
-                Text("\(model.recipients.count)")
-                    .font(.caption2.bold().monospacedDigit())
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(.white, in: Capsule())
-                    .offset(x: 4, y: -2)
+                if model.showKeyChanges {
+                    Text("\(model.recipients.count)")
+                        .font(.caption2.bold().monospacedDigit())
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.white, in: Capsule())
+                        .offset(x: 4, y: -2)
+                }
             }
             .upright(model.controlRotation, animated: !reduceMotion)
         }
         .foregroundStyle(.white)
-        .accessibilityLabel("Public keys, \(model.recipients.count)")
+        .accessibilityLabel(model.showKeyChanges ? "Public keys, \(model.recipients.count)" : "Public keys")
+    }
+
+    private var settingsButton: some View {
+        Button {
+            model.activeSheet = .settings
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.title2)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.black.opacity(0.35)))
+                .upright(model.controlRotation, animated: !reduceMotion)
+        }
+        .foregroundStyle(.white)
+        .accessibilityLabel("Options")
     }
 
     @ViewBuilder

@@ -22,6 +22,7 @@ struct RootView: View {
             case .keys: KeysView()
             case .captures: CapturesView()
             case .addKey: AddKeyView()
+            case .settings: SettingsView()
             }
         }
         .alert(
