@@ -25,7 +25,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 BUNDLE=com.encryptingcamera.ecam
-WORK="$(mktemp -d)"
+# UI_TESTS_WORK picks the work directory, e.g. so CI can keep the logs and
+# result bundles (screenshots, recordings) of a failed run.
+WORK="${UI_TESTS_WORK:-$(mktemp -d)}"
+mkdir -p "$WORK"
 trap 'rm -f "$WORK/key.txt"' EXIT
 
 SSC="${STATIC_SIM_CAM:-$(command -v static-sim-cam || true)}"
@@ -50,11 +53,19 @@ xcodegen -q
 xcodebuild -project ECam.xcodeproj -scheme ECamUITests -destination "id=$SIM" \
   -derivedDataPath "$WORK/dd" -quiet build-for-testing
 APP="$WORK/dd/Build/Products/Debug-iphonesimulator/ECam.app"
-xcrun simctl boot "$SIM" 2>/dev/null || true
+# `simctl boot` returns before the simulator has finished booting; wait.
+xcrun simctl bootstatus "$SIM" -b >/dev/null
+
 # Adding a key requires owner authentication. Enroll simulated Face ID; the
-# tests answer each prompt with a matching or non-matching face.
-xcrun simctl spawn "$SIM" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
-xcrun simctl spawn "$SIM" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+# tests answer each prompt with a matching or non-matching face. Without
+# enrollment iOS asks for the passcode instead, which the tests can't answer.
+# Enrolling too early in boot is lost, so this runs again before each
+# scenario (it's harmless when already enrolled).
+enroll_face_id() {
+  xcrun simctl spawn "$SIM" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+  xcrun simctl spawn "$SIM" notifyutil -p com.apple.BiometricKit.enrollmentChanged
+}
+enroll_face_id
 
 age-keygen -o "$WORK/key.txt" 2>/dev/null
 RECIPIENT="$(age-keygen -y "$WORK/key.txt")"
@@ -82,6 +93,7 @@ scenario() {
   xcrun simctl keychain "$SIM" reset
   xcrun simctl install "$SIM" "$APP"
   xcrun simctl privacy "$SIM" grant camera "$BUNDLE"
+  enroll_face_id
   "$SSC" set "qr:$payload" --width 1440 --height 1920 --device "$SIM" --json >/dev/null
   if xcodebuild test-without-building -project ECam.xcodeproj -scheme ECamUITests \
        -destination "id=$SIM" -derivedDataPath "$WORK/dd" \

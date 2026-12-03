@@ -35,7 +35,7 @@ final class OptionsUITests: XCTestCase {
         // turns off. (Done before the failing case: repeated non-matching
         // faces lock Face ID out until a successful match.)
         toggle(showKeyChanges)
-        authenticate(match: true)
+        passFaceID(until: { showKeyChanges.value as? String == "0" })
         wait(until: "value == '0'", showKeyChanges, "didn't turn off after authentication")
 
         // Hiding capture times needs no authentication.
@@ -54,7 +54,7 @@ final class OptionsUITests: XCTestCase {
 
         // A failed Face ID leaves it on, with an explanation.
         toggle(showKeyChanges)
-        authenticate(match: false)
+        failFaceID()
         let refused = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Key changes are still shown")).firstMatch
         XCTAssertTrue(refused.waitForExistence(timeout: 10), "no message after failed authentication")
         XCTAssertEqual(showKeyChanges.value as? String, "1", "turned off without authentication")
