@@ -30,6 +30,10 @@ struct SetupView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .padding(.horizontal)
+            Button("Options and about") {
+                model.activeSheet = .settings
+            }
+            .font(.callout)
         }
         .padding(.bottom)
     }

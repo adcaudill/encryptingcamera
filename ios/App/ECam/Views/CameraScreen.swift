@@ -28,10 +28,20 @@ struct CameraScreen: View {
 
             VStack(spacing: 16) {
                 HStack {
+                    settingsButton
                     Spacer()
                     keysButton
                 }
                 .padding(.horizontal, 20)
+                if model.showKeyChanges, let changed = model.keyChangeDate {
+                    KeyChangeNotice(
+                        date: changed,
+                        keyCount: model.recipients.count,
+                        review: { model.activeSheet = .keys },
+                        dismiss: { model.dismissKeyChangeNotice() }
+                    )
+                    .padding(.horizontal, 16)
+                }
                 Spacer()
                 lensButtons
                 controls
@@ -125,14 +135,41 @@ struct CameraScreen: View {
         Button {
             model.activeSheet = .keys
         } label: {
-            Image(systemName: "key")
+            // The badge shows how many keys photos are encrypted to, so an
+            // added key is visible where photos are taken (issue #7).
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "key")
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.black.opacity(0.35)))
+                if model.showKeyChanges {
+                    Text("\(model.recipients.count)")
+                        .font(.caption2.bold().monospacedDigit())
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.white, in: Capsule())
+                        .offset(x: 4, y: -2)
+                }
+            }
+            .upright(model.controlRotation, animated: !reduceMotion)
+        }
+        .foregroundStyle(.white)
+        .accessibilityLabel(model.showKeyChanges ? "Public keys, \(model.recipients.count)" : "Public keys")
+    }
+
+    private var settingsButton: some View {
+        Button {
+            model.activeSheet = .settings
+        } label: {
+            Image(systemName: "gearshape")
                 .font(.title2)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(.black.opacity(0.35)))
                 .upright(model.controlRotation, animated: !reduceMotion)
         }
         .foregroundStyle(.white)
-        .accessibilityLabel("Public keys")
+        .accessibilityLabel("Options")
     }
 
     @ViewBuilder
@@ -195,6 +232,44 @@ struct CameraScreen: View {
             .onEnded { _ in
                 pinchStartFactor = nil
             }
+    }
+}
+
+/// Shown on the camera screen after the keys change, until dismissed.
+/// See `KeyChangeNoticeStore`.
+private struct KeyChangeNotice: View {
+    let date: Date
+    let keyCount: Int
+    let review: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "key.fill")
+                .font(.body)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Keys changed \(date.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.subheadline.weight(.semibold))
+                Text("Photos are now encrypted to \(keyCount) \(keyCount == 1 ? "key" : "keys"). If you didn't make this change, review them.")
+                    .font(.footnote)
+                Button("Review keys", action: review)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.yellow)
+                    .padding(.top, 4)
+            }
+            Spacer(minLength: 0)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.bold))
+                    .frame(width: 28, height: 28)
+            }
+            .accessibilityLabel("Dismiss key change notice")
+        }
+        .foregroundStyle(.white)
+        .padding(12)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
     }
 }
 

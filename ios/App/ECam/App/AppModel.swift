@@ -7,7 +7,7 @@ import UIKit
 @Observable
 final class AppModel {
     enum Sheet: String, Identifiable {
-        case keys, captures, addKey
+        case keys, captures, addKey, settings
         var id: String { rawValue }
     }
 
@@ -16,6 +16,15 @@ final class AppModel {
     }
 
     private(set) var recipients: [AgeRecipient] = []
+    /// When the keys last changed, until the user dismisses the notice. Not
+    /// set by the very first key setup. See `KeyChangeNoticeStore`.
+    private(set) var keyChangeDate: Date?
+    /// Option: show the key count and the key-change notice (on by default).
+    /// Changes are recorded either way, so turning it back on shows any
+    /// change made while it was off.
+    private(set) var showKeyChanges: Bool
+    /// Option: give captures a fixed file date (off by default).
+    private(set) var hideCaptureTimes: Bool
     private(set) var captureCount = 0
     private(set) var cameraStatus: CameraStatus = .stopped
     /// Incremented when the exposure happens; drives the shutter flash.
@@ -38,20 +47,33 @@ final class AppModel {
     let captureStore: CaptureStore
     private let recipientStore: RecipientStore
     private let authenticator: any OwnerAuthenticating
+    private let noticeStore: KeyChangeNoticeStore
+    private let settings: SettingsStore
+    private let now: () -> Date
 
     init(
         recipientStore: RecipientStore = RecipientStore(),
         captureStore: CaptureStore,
-        authenticator: any OwnerAuthenticating = DeviceOwnerAuthentication()
+        authenticator: any OwnerAuthenticating = DeviceOwnerAuthentication(),
+        noticeStore: KeyChangeNoticeStore = KeyChangeNoticeStore(),
+        settings: SettingsStore = SettingsStore(),
+        now: @escaping () -> Date = Date.init
     ) {
         self.recipientStore = recipientStore
         self.captureStore = captureStore
         self.authenticator = authenticator
+        self.noticeStore = noticeStore
+        self.settings = settings
+        self.now = now
+        showKeyChanges = settings.showKeyChanges
+        hideCaptureTimes = settings.hideCaptureTimes
+        captureStore.hidesCaptureTimes = hideCaptureTimes
         do {
             recipients = try recipientStore.load()
         } catch {
             alertMessage = "Your saved public keys could not be read. Please scan your key again."
         }
+        keyChangeDate = noticeStore.load()
         refreshCaptures()
         camera.setRotationHandler { [weak self] captureAngle in
             guard let self else { return }
@@ -94,13 +116,60 @@ final class AppModel {
         return persist(recipients.filter { $0 != recipient })
     }
 
+    /// Hides the key-change notice until the keys change again.
+    func dismissKeyChangeNotice() {
+        keyChangeDate = nil
+        noticeStore.save(nil)
+    }
+
     private func persist(_ updated: [AgeRecipient]) -> KeyChangeResult {
         do {
             try recipientStore.save(updated)
-            recipients = updated
-            return .changed
         } catch {
             return .saveFailed
+        }
+        // Every change after the first key setup raises the notice. Setting up
+        // the first key changes nothing the user could have missed, but adding
+        // one after all keys were removed still updates a pending notice.
+        if !recipients.isEmpty || keyChangeDate != nil {
+            keyChangeDate = now()
+            noticeStore.save(keyChangeDate)
+        }
+        recipients = updated
+        return .changed
+    }
+
+    // MARK: Options
+
+    /// Turns the key count and key-change notice on or off. Turning them off
+    /// hides evidence of a key change, so it requires the device owner, like
+    /// a key change itself. Returns whether the option now has `on`'s value.
+    @discardableResult
+    func setShowKeyChanges(_ on: Bool) async -> Bool {
+        guard on != showKeyChanges else { return true }
+        if !on {
+            guard await authenticator.authenticate(
+                reason: "Confirm it's you to stop showing key changes on the camera screen."
+            ) else { return false }
+        }
+        showKeyChanges = on
+        settings.showKeyChanges = on
+        return true
+    }
+
+    /// Turns hidden capture times on or off. Turning them on also gives
+    /// existing captures the fixed file date; their real dates can't be
+    /// restored by turning it off again.
+    func setHideCaptureTimes(_ on: Bool) {
+        hideCaptureTimes = on
+        settings.hideCaptureTimes = on
+        captureStore.hidesCaptureTimes = on
+        if on {
+            do {
+                try captureStore.hideCaptureTimes(of: captureStore.captures())
+            } catch {
+                alertMessage = "Some photos' file dates could not be changed."
+            }
         }
     }
 

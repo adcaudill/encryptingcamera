@@ -79,7 +79,7 @@
           <li><span><strong>Nothing unencrypted is stored on the phone.</strong> Photos are encrypted in memory the moment they're taken. There are no unencrypted files, thumbnails, caches, or previews, and the snapshot iOS takes for the app switcher shows only a lock screen.</span></li>
           <li><span><strong>The phone can't decrypt.</strong> It only ever holds your public key. There's no private key on it to find, guess, or force you to reveal, so you can truthfully say you can't open the photos.</span></li>
           <li><span><strong>Transfer doesn't need to be trusted.</strong> Photos stay encrypted whether you use cloud storage, AirDrop, USB, or anything else.</span></li>
-          <li><span><strong>A swapped or added key is detectable.</strong> The app and your computer both show a short fingerprint of your key, so you can confirm the phone is encrypting to the right one. Adding or removing a key requires your passcode, Face ID, or Touch ID. And if someone does add a key, even with your passcode, <code>ecam</code> warns you when it finds photos encrypted to more keys than you set up.</span></li>
+          <li><span><strong>A swapped or added key is detectable.</strong> The app and your computer both show a short fingerprint of your key, so you can confirm the phone is encrypting to the right one. Adding or removing a key requires your passcode, Face ID, or Touch ID, and the camera screen shows how many keys are in use and when they last changed (turning that off needs your passcode too). And if someone does add a key, even with your passcode, <code>ecam</code> warns you when it finds photos encrypted to more keys than you set up.</span></li>
           <li><span><strong>You're never locked in.</strong> Every photo is a standard <a href="https://age-encryption.org">age</a> file, decryptable with the standard <code>age</code> tool.</span></li>
         </ul>
 
@@ -87,7 +87,7 @@
         <p>These are deliberate or unavoidable limits. If ECam's protection matters to you, they matter too.</p>
         <ul class="checklist no">
           <li><span><strong>The app is visible.</strong> Someone searching your phone can see ECam is installed, and see encrypted files until you move them off. That alone may draw attention, or pressure to hand over the key on your computer.</span></li>
-          <li><span><strong>When and how many photos you took is visible.</strong> File counts, sizes, and timestamps aren't hidden.</span></li>
+          <li><span><strong>When and how many photos you took is visible.</strong> File counts and sizes aren't hidden. The <strong>Hide capture times</strong> option gives every photo file the same date, but some system timestamps can't be changed and a forensic examination may still find them.</span></li>
           <li><span><strong>A compromised phone can't be protected.</strong> Malware or a compromised operating system can see what the camera sees before ECam encrypts it.</span></li>
           <li><span><strong>Your computer holds the keys.</strong> Anyone with your key file and passphrase can decrypt every photo. Once decrypted, photos are ordinary files.</span></li>
           <li><span><strong>Memory is protected only on a best-effort basis.</strong> A photo exists briefly in the phone's memory before it's encrypted, and memory can't be reliably wiped.</span></li>

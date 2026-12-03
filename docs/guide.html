@@ -82,6 +82,7 @@
             <p>This asks for your passphrase, then shows a QR code and a fingerprint such as <code>e949 c50c 3ee6 903b 653c</code>. In the app, tap <strong>Scan public key</strong> and point it at the QR code.</p>
             <p><strong>Check that the fingerprint on the phone matches the one on your computer exactly</strong> before you confirm. If it doesn't match, someone may have swapped the QR code, and your photos would be encrypted to their key instead of yours.</p>
             <p>Adding or removing a key asks for your passcode, Face ID, or Touch ID, so someone else holding your unlocked phone can't quietly add their own key.</p>
+            <p>The key button on the camera screen shows how many keys photos are encrypted to. After any change, the camera screen shows when the keys changed until you dismiss it. If you see a change you didn't make, tap <strong>Review keys</strong> and remove any key you don't recognize. You can turn this off in <strong>Options</strong> (the gear button), which also asks for your passcode, Face ID, or Touch ID.</p>
           </li>
         </ol>
 
@@ -110,6 +111,7 @@
         <h2 id="safety">Staying safe</h2>
         <ul>
           <li><strong>Move photos off the phone often</strong>, and delete them once they've arrived. Encrypted files can't be opened, but their number and timestamps are visible.</li>
+          <li><strong>Consider hiding capture times.</strong> Turn on <strong>Hide capture times</strong> in Options (the gear button) to give every photo file the same date, so the files don't show when you took each photo. The real time stays inside the encrypted photo. Some system timestamps can't be changed, so a forensic examination may still find them.</li>
           <li><strong>Strip metadata before sharing.</strong> Capture times and device details can be as revealing as the photo.</li>
           <li><strong>Protect your computer and key.</strong> Anyone with your key file and passphrase can decrypt every photo. Consider keeping the key on an encrypted USB drive with <code>ecam init --identity /path/to/identity.age</code>, then pass the same <code>--identity</code> to <code>ecam key</code> and <code>ecam decrypt</code>.</li>
           <li><strong>Know that the app is visible.</strong> Someone searching your phone can see ECam is installed. Under some regimes that alone may draw attention.</li>
