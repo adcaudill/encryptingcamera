@@ -63,3 +63,17 @@ jobs:
         run: Scripts/ui-tests.sh "$SIM"
         env:
           REQUIRE_SIM_CAMERA: "1"
+          UI_TESTS_WORK: ${{ runner.temp }}/ui-tests
+
+      # Logs and result bundles (failure screenshots and screen recordings)
+      # for diagnosing a failed UI test. The throwaway test key is deleted by
+      # the script before this runs.
+      - name: Keep UI test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-results
+          path: |
+            ${{ runner.temp }}/ui-tests/*.log
+            ${{ runner.temp }}/ui-tests/dd/Logs/Test/*.xcresult
+          retention-days: 7

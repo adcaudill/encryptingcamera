@@ -38,10 +38,10 @@ final class KeyScanUITests: XCTestCase {
                        "the app shows a different fingerprint than the key's")
 
         app.buttons["Fingerprint matches"].tap()
-        authenticate(match: true)
 
-        // The camera screen: the key was accepted.
+        // The camera screen appears once the key is accepted.
         let shutter = app.buttons["Take encrypted photo"]
+        passFaceID(until: { shutter.exists })
         XCTAssertTrue(shutter.waitForExistence(timeout: 15), "the camera screen didn't appear")
         wait(until: "isEnabled == true", shutter, "the camera didn't start")
         shutter.tap()
@@ -57,7 +57,7 @@ final class KeyScanUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Confirm key"].waitForExistence(timeout: 15),
                       "the scanner didn't read the key")
         app.buttons["Fingerprint matches"].tap()
-        authenticate(match: false)
+        failFaceID()
 
         let refused = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "The key wasn't added")).firstMatch
         XCTAssertTrue(refused.waitForExistence(timeout: 15), "no message that the key wasn't added")
