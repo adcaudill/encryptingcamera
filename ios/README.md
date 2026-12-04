@@ -40,7 +40,8 @@ Each part has its own README with more detail: [`AgeEncrypt/README.md`](AgeEncry
 | Xcode 16 or later | everything (iOS 17 SDK, Swift 6, Swift Testing) | Mac App Store |
 | XcodeGen | generating `ECam.xcodeproj` | `brew install xcodegen` |
 | age | end-to-end check (decrypts captures with the reference CLI) | `brew install age` |
-| static-sim-cam | a simulated camera, so the simulator can capture photos and scan QR codes (recommended; CI requires it) | `brew install adcaudill/tap/static-sim-cam` |
+| static-sim-cam 0.2+ | a simulated camera, so the simulator can capture photos and scan QR codes (recommended; CI requires it) | `brew install adcaudill/tap/static-sim-cam` |
+| Go | the end-to-end check builds `ecam` to decrypt and strip photos from the app (CI requires it) | `brew install go` |
 | Go | AgeEncrypt interop tests | `brew install go` |
 
 There are no third-party Swift packages, and that's intentional (see "Rules" below).
@@ -94,8 +95,8 @@ All of this is in `ECam/App/SimulatorDebug.swift` behind `#if DEBUG && targetEnv
 | AgeEncrypt interop | `Scripts/interop.sh` (`ios/AgeEncrypt`) | Swift output decrypts with the reference Go implementation at every chunk boundary; fingerprints match; 50k-input differential fuzz of the key parser |
 | Key parser fuzzing | `Scripts/interop.sh fuzz-parse [-n N] [-seed S]` (`ios/AgeEncrypt`) | longer differential fuzz of the QR/key parser against `filippo.io/age` (1M inputs by default) |
 | App unit tests | `xcodebuild -project ECam.xcodeproj -scheme ECam -destination 'platform=iOS Simulator,name=<iPhone>' test` (`ios/App`) | capture storage, Keychain storage, key changes require authentication, key change notice, options (hiding key changes needs authentication; hidden capture times), lens and zoom options, control rotation |
-| UI tests | `Scripts/ui-tests.sh [udid]` (`ios/App`) | QR key setup through the real scanner with the simulated camera: fingerprint shown, owner authentication (simulated Face ID, pass and fail), a photo that decrypts with the scanned key, and refusal of secret keys, other codes, and keys with hidden characters; the options screen |
-| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → photos through the real capture path with a simulated camera (static-sim-cam) → each file decrypts with stock `age` and is the camera's frame; app-switcher snapshots (camera screen, and with the key scanner sheet open) show only the privacy cover; no image data in any common format, and no raw pixels of the captures' canary color, anywhere else in the container. Both checks self-test against planted leaks |
+| UI tests | `Scripts/ui-tests.sh [udid]` (`ios/App`) | QR key setup through the real scanner with the simulated camera: fingerprint shown, owner authentication (simulated Face ID, pass and fail), a photo that decrypts with the scanned key, and refusal of secret keys, other codes, and keys with hidden characters; the options screen; photos upright in all four device orientations; lens buttons and each lens's EXIF |
+| End-to-end check | `Scripts/e2e-simulator.sh [udid]` (`ios/App`) | fresh install → photos through the real capture path with a simulated camera (static-sim-cam) → each file decrypts with stock `age` and is the camera's frame, stored as an iPhone portrait photo; a photo with iPhone-style metadata displays upright, `ecam decrypt` names it by capture time, and `ecam --strip-metadata` removes GPS, capture time, camera, lens, and MakerNote; app-switcher snapshots (camera screen, and with the key scanner sheet open) show only the privacy cover; no image data in any common format, and no raw pixels of the captures' canary color, anywhere else in the container. Both checks self-test against planted leaks |
 
 All of these except the long `fuzz-parse` run are in CI (`.github/workflows/age-encrypt.yml` and `ios-app.yml`) on changes under `ios/`; CI gets the 50k-input fuzz as part of `interop.sh`.
 

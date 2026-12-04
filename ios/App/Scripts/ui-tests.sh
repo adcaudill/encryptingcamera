@@ -16,9 +16,13 @@
 #   - "Doesn't match", then Cancel: no key is added;
 #   - the options screen: defaults, turning key changes off needs Face ID
 #     (fails, then passes), hiding capture times, and the key count going
-#     away on the camera screen.
+#     away on the camera screen;
+#   - photos in each device orientation display upright, with the EXIF
+#     orientation an iPhone writes (checked here);
+#   - with ultra wide, wide, and telephoto lenses, the lens buttons appear, and
+#     photos at 0.5, 3, and 1 carry each lens's EXIF (checked here).
 #
-# Requires: xcodegen, age, static-sim-cam (or STATIC_SIM_CAM=/path). Without
+# Requires: xcodegen, age, static-sim-cam 0.2+ (or STATIC_SIM_CAM=/path). Without
 # static-sim-cam the tests are skipped, unless REQUIRE_SIM_CAMERA=1 (CI).
 # Usage: Scripts/ui-tests.sh [simulator-udid]
 set -euo pipefail
@@ -79,12 +83,18 @@ export TEST_RUNNER_ECAM_UI_RECIPIENT="$RECIPIENT"
 
 fail=0
 
-# Runs one test with the camera showing a QR code of $2. $1 is a test in
-# KeyScanUITests, or Class/test. Set UI_TESTS to a space-separated list of
+# Reads orientation, displayed corners, and metadata from decrypted photos.
+PHOTO_INFO="$WORK/photo_info"
+swiftc -O Scripts/photo_info.swift -o "$PHOTO_INFO"
+
+# Runs one test with the camera showing source $2 (e.g. qr:TEXT,
+# pattern:grid), plus any further `static-sim-cam set` options. $1 is a test
+# in KeyScanUITests, or Class/test. Set UI_TESTS to a space-separated list of
 # test names to run only those.
 scenario() {
-  local test="${1##*/}" payload="$2" class=KeyScanUITests
+  local test="${1##*/}" source="$2" class=KeyScanUITests
   [[ "$1" == */* ]] && class="${1%%/*}"
+  shift 2
   if [[ -n "${UI_TESTS:-}" && " $UI_TESTS " != *" $test "* ]]; then
     return 1
   fi
@@ -94,7 +104,9 @@ scenario() {
   xcrun simctl install "$SIM" "$APP"
   xcrun simctl privacy "$SIM" grant camera "$BUNDLE"
   enroll_face_id
-  "$SSC" set "qr:$payload" --width 1440 --height 1920 --device "$SIM" --json >/dev/null
+  # Start from defaults, so options like --lenses don't carry over.
+  "$SSC" reset --device "$SIM" --json >/dev/null
+  "$SSC" set "$source" --width 1440 --height 1920 "$@" --device "$SIM" --json >/dev/null
   if xcodebuild test-without-building -project ECam.xcodeproj -scheme ECamUITests \
        -destination "id=$SIM" -derivedDataPath "$WORK/dd" \
        -only-testing:"ECamUITests/$class/$test" >"$WORK/$test.log" 2>&1; then
@@ -107,27 +119,76 @@ scenario() {
   return 1
 }
 
-if scenario testScanningAKeyAddsItAndPhotosAreEncryptedToIt "$RECIPIENT"; then
-  # The photo the test took must be encrypted to the key it scanned.
-  C="$(xcrun simctl get_app_container "$SIM" "$BUNDLE" data)"
-  n=0
-  for f in "$C"/Documents/*.age; do
-    [[ -e "$f" ]] || continue
+# Decrypts the scenario's photos with the private key, oldest first, to
+# $WORK/<prefix>-1.jpg, -2.jpg, ... Prints ok/FAIL; sets PHOTOS to the count
+# decrypted. $2 is the number expected.
+decrypt_photos() {
+  local prefix="$1" expected="$2" c f n=0
+  c="$(xcrun simctl get_app_container "$SIM" "$BUNDLE" data)"
+  # Oldest first: capture order.
+  while IFS= read -r f; do
     n=$((n + 1))
-    if age -d -i "$WORK/key.txt" -o "$WORK/photo-$n.jpg" "$f" \
-       && [[ "$(head -c 3 "$WORK/photo-$n.jpg" | xxd -p)" == "ffd8ff" ]]; then
-      echo "ok   the photo decrypts with the scanned key's private key: ${f##*/}"
+    if age -d -i "$WORK/key.txt" -o "$WORK/$prefix-$n.jpg" "$c/Documents/$f" \
+       && [[ "$(head -c 3 "$WORK/$prefix-$n.jpg" | xxd -p)" == "ffd8ff" ]]; then
+      echo "ok   photo $n decrypts with the key's private key: $f"
     else
-      echo "FAIL the photo doesn't decrypt with the scanned key: ${f##*/}"; fail=1
+      echo "FAIL photo $n doesn't decrypt with the key's private key: $f"; fail=1
     fi
-  done
-  [[ $n -eq 1 ]] || { echo "FAIL expected 1 photo, found $n"; fail=1; }
+  done < <(ls -tr "$c/Documents" | grep '\.age$')
+  [[ $n -eq $expected ]] || { echo "FAIL expected $expected photos, found $n"; fail=1; }
+  PHOTOS=$n
+}
+
+# Checks a decrypted photo with photo_info: $3 is a Python expression over
+# its JSON, as `d`.
+photo_expect() {
+  local label="$1" photo="$2" expr="$3" json
+  if ! json="$("$PHOTO_INFO" "$photo")"; then
+    echo "FAIL $label: can't read ${photo##*/}"; fail=1; return
+  fi
+  if python3 -I -c 'import json, sys; d = json.loads(sys.argv[1]); sys.exit(0 if eval(sys.argv[2]) else 1)' \
+       "$json" "$expr"; then
+    echo "ok   $label"
+  else
+    echo "FAIL $label: $json"; fail=1
+  fi
+}
+UPRIGHT='d["corners"] == {"tl": "red", "tr": "green", "bl": "blue", "br": "yellow"}'
+
+if scenario testScanningAKeyAddsItAndPhotosAreEncryptedToIt "qr:$RECIPIENT"; then
+  # The photo the test took must be encrypted to the key it scanned.
+  decrypt_photos scanned 1
 fi
-scenario testFailedAuthenticationAddsNoKey "$RECIPIENT" || true
-scenario testScanningASecretKeyIsRefused "$SECRET" || true
-scenario testScanningAnotherCodeIsRefused "https://example.com/not-a-key" || true
-scenario testScanningAKeyWithAHiddenCharacterIsRefused "$ZWSP$RECIPIENT" || true
-scenario testDoesntMatchAddsNoKey "$RECIPIENT" || true
-scenario OptionsUITests/testOptions "$RECIPIENT" || true
+scenario testFailedAuthenticationAddsNoKey "qr:$RECIPIENT" || true
+scenario testScanningASecretKeyIsRefused "qr:$SECRET" || true
+scenario testScanningAnotherCodeIsRefused "qr:https://example.com/not-a-key" || true
+scenario testScanningAKeyWithAHiddenCharacterIsRefused "qr:$ZWSP$RECIPIENT" || true
+scenario testDoesntMatchAddsNoKey "qr:$RECIPIENT" || true
+scenario OptionsUITests/testOptions "qr:$RECIPIENT" || true
+
+# Photos in each device orientation (portrait, landscape left, landscape
+# right, upside down) must each display upright, with the EXIF orientation an
+# iPhone's back camera writes for that orientation (6, 1, 3, 8): the capture
+# angle follows the device, and the pixels and tag agree.
+if scenario CameraUITests/testPhotosInEachOrientation pattern:grid; then
+  decrypt_photos orientation 4
+  names=(portrait "landscape left" "landscape right" "upside down")
+  tags=(6 1 3 8)
+  for i in 1 2 3 4; do
+    [[ -f "$WORK/orientation-$i.jpg" ]] || continue
+    photo_expect "photo in ${names[$((i - 1))]} displays upright, EXIF orientation ${tags[$((i - 1))]}" \
+      "$WORK/orientation-$i.jpg" "d['orientation'] == ${tags[$((i - 1))]} and $UPRIGHT"
+  done
+fi
+
+# Lens buttons with a triple camera: photos taken at 0.5, 3, and 1 must come
+# from the ultra wide, telephoto, and wide lenses (their focal lengths in
+# the EXIF lens model, as an iPhone writes them).
+if scenario CameraUITests/testLensButtons pattern:grid --lenses ultrawide,wide,tele --photo-metadata iphone; then
+  decrypt_photos lens 3
+  photo_expect "the 0.5 photo is from the ultra wide lens" "$WORK/lens-1.jpg" '" 2.22mm " in (d["lensModel"] or "")'
+  photo_expect "the 3 photo is from the telephoto lens" "$WORK/lens-2.jpg" '" 9mm " in (d["lensModel"] or "")'
+  photo_expect "the 1 photo is from the wide lens" "$WORK/lens-3.jpg" '" 6.765mm " in (d["lensModel"] or "")'
+fi
 
 exit $fail
