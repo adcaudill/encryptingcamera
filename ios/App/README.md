@@ -57,6 +57,8 @@ Scripts/ui-tests.sh        # same requirements
 | A key with a hidden U+200B | Refused as not a valid key |
 | "Doesn't match", then Cancel | No key is added |
 | Options (`OptionsUITests`, starts with a key via `-debugRecipient`) | Defaults (key changes shown, capture times not hidden) and the version in About. Turning key changes off with a matching face removes the key count from the camera screen; turning it back on needs no prompt; a failed Face ID leaves it on with an explanation. Hiding capture times needs no prompt |
+| Orientation (`CameraUITests`, orientation grid) | A photo in each device orientation (portrait, landscape left, landscape right, upside down). The script checks each displays upright, with EXIF orientation 6, 1, 3, 8 as an iPhone's back camera writes |
+| Lenses (`CameraUITests`, `--lenses ultrawide,wide,tele`) | The 0.5 / 1 / 3 lens buttons appear and become active when tapped. The script checks photos taken at 0.5, 3, and 1 carry the ultra wide (2.22 mm), telephoto (9 mm), and wide (6.765 mm) lens in their EXIF |
 
 Face ID locks out after five failed attempts until a successful match, and the lockout carries over between scenarios. Scenarios that fail Face ID should come after one that passes it, or at the end.
 
@@ -81,15 +83,21 @@ What it does and doesn't cover:
 | Covered in the simulator | Still needs a device |
 | --- | --- |
 | The real capture path: `CameraController`, the photo delegate, `fileDataRepresentation()`, encrypt, store | AVFoundation's own buffers, caches, and temp files (the fake replaces AVFoundation's capture stack, so they never exist in the simulator) |
-| App-switcher snapshots over a live preview, on the camera screen and the QR scanner sheet | Rotation: the fake camera always reports a 0° (landscape) angle, so controls draw rotated and photos aren't rotated |
-| QR scanning and key setup, including owner authentication with simulated Face ID (UI tests) | Multiple lenses and zoom (the fake has one wide lens per side) and real EXIF, MakerNote, and HDR gain maps for `--strip-metadata` |
-| Front/back camera switching | File protection while the phone is locked |
+| App-switcher snapshots over a live preview, on the camera screen and the QR scanner sheet | HDR gain maps (static-sim-cam doesn't add them), and the full breadth of a real MakerNote (its iPhone profile writes a representative subset) |
+| QR scanning and key setup, including owner authentication with simulated Face ID (UI tests) | Zoom applied to pixels (static-sim-cam stores the zoom factor and picks the lens from it, but doesn't crop frames), and real lens behaviour such as a cropped wide lens in low light |
+| Rotation: photos in all four device orientations display upright with the EXIF orientation an iPhone writes (UI tests), and controls stay upright | File protection while the phone is locked |
+| Lens buttons with a triple camera, and the EXIF lens of photos taken at each (UI tests) | Dense QR codes read through a real camera (static-sim-cam reports generated codes' payloads without decoding an image) |
+| iPhone-style photo metadata (GPS, capture time, camera, lens, MakerNote) through `ecam decrypt` and `--strip-metadata` (end-to-end check) | |
+| Front/back camera switching | |
+
+These need static-sim-cam 0.2 or later.
 
 ### What the end-to-end check verifies
 
 `e2e-simulator.sh` installs a fresh build, configures a throwaway key, and takes three photos. With the simulated camera, it shows the canary colour and the photos go through the real capture path (`-debugCameraCaptures`). It then checks:
 
-- each file decrypts with the stock `age` CLI, and is the camera's 1440x1920 frame (so the camera path really ran);
+- each file decrypts with the stock `age` CLI, and is the camera's 1440x1920 frame stored as an iPhone stores a portrait photo (1920x1440 pixels, EXIF orientation 6), so the camera path really ran;
+- a photo of an orientation grid with iPhone-style metadata (`--photo-metadata iphone-location`) displays upright; `ecam decrypt` names it by its capture time; and `ecam decrypt --strip-metadata` removes GPS, capture time, camera, lens, and MakerNote while keeping it upright (needs Go to build `ecam`). `Scripts/photo_info.swift` reads the photos' orientation, displayed corners, and metadata;
 - the app-switcher snapshots, taken once from the camera screen and once with the key scanner sheet open (the cover must sit above sheets too), show only the privacy cover or the blank launch screen (`Scripts/snapshot_check.py`);
 - no unencrypted image data exists anywhere else in the app container (`Scripts/leak_scan.py`): no JPEG, PNG, HEIF/HEIC/AVIF, TIFF, GIF, WebP, JPEG 2000, KTX, or ASTC data at any offset, and no raw pixels of the canary color that fills every capture (`AppModel.simulatedCaptureCanary`; the script sets the simulated camera to it), so an uncompressed pixel buffer is caught even without a file signature.
 
@@ -97,7 +105,7 @@ Both checkers self-test on every run against planted leaks and real screenshots,
 
 Debug simulator builds also show a **Simulate capture** button when there's no camera, and accept these launch arguments: `-debugRecipient age1…` (configures a key without the scan, confirmation, or authentication), `-debugCameraCaptures N` (take N photos through the real capture path once the camera runs), `-debugSimulateCaptures N` (captures that skip the camera), and `-debugPresentSheet keys|captures|addKey`. These are compiled out of device and release builds.
 
-**Device testing.** The items in the right-hand column above need a physical iPhone. These checks were done on an iPhone 13 Pro Max running iOS 27.2.1 by copying the app's data container off the device with `xcrun devicectl device copy from --domain-type appDataContainer`. The checks were:
+**Device testing.** The items in the right-hand column above need a physical iPhone. Some of the checks below are now also covered in the simulator (orientation, lens EXIF, metadata stripping), but only a device exercises the real camera stack. These checks were done on an iPhone 13 Pro Max running iOS 27.2.1 by copying the app's data container off the device with `xcrun devicectl device copy from --domain-type appDataContainer`. The checks were:
 
 - Only `.age` files contain image data, and they're unreadable while the phone is locked.
 - Every capture decrypts with `ecam` and displays upright in all four orientations.

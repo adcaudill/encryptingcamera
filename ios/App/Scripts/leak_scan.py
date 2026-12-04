@@ -133,10 +133,21 @@ def self_test(sample, rgb, canary):
                 f.write(data)
             planted[rel] = data
 
+        def sips_convert(src, fmt, out):
+            return subprocess.run(["sips", "-s", "format", fmt, src, "--out", out],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
         def converted(fmt):
             out = os.path.join(root, "converted." + fmt)
-            subprocess.run(["sips", "-s", "format", fmt, sample, "--out", out],
-                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not sips_convert(sample, fmt, out):
+                # macOS's JPEG 2000 encoder fails ("Error 13") on a source with
+                # an EXIF orientation other than 1, as iPhone-style portrait
+                # photos have. Go through a BMP, which carries no metadata
+                # (sips applies the orientation); the pixels are the same.
+                bmp = os.path.join(root, "via.bmp")
+                if not (sips_convert(sample, "bmp", bmp) and sips_convert(bmp, fmt, out)):
+                    raise RuntimeError(f"sips couldn't convert the sample to {fmt}")
+                os.remove(bmp)
             with open(out, "rb") as f:
                 data = f.read()
             os.remove(out)
