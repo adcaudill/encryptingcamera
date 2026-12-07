@@ -3,7 +3,7 @@ module github.com/adcaudill/encryptingcamera/cli
 go 1.26.0
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	golang.org/x/term v0.48.0
 	rsc.io/qr v0.2.0
 )
